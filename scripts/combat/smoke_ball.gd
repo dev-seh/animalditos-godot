@@ -14,6 +14,22 @@ const ON_BEAT_RADIUS := 1.35
 const ON_BEAT_STUN := 1.5
 var _travelled: float = 0.0
 
+static var _mats: Array[StandardMaterial3D] = [null, null]
+
+## Compartido (uno común y uno "en el beat"): así el primer tiro no recompila el shader.
+static func ball_material(beat: bool) -> StandardMaterial3D:
+	var i := 1 if beat else 0
+	if _mats[i] == null:
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.88, 0.93, 0.86)
+		if beat:  # en el beat: brilla verde (se ve que pegó al tempo)
+			mat.emission_enabled = true
+			mat.emission = Color(0.45, 1.0, 0.35)
+			mat.emission_energy_multiplier = 1.5
+		mat.roughness = 1.0
+		_mats[i] = mat
+	return _mats[i]
+
 func _ready() -> void:
 	add_to_group("smoke_balls")
 	var mi := MeshInstance3D.new()
@@ -21,14 +37,7 @@ func _ready() -> void:
 	sphere.radius = 0.38
 	sphere.height = 0.76
 	mi.mesh = sphere
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.88, 0.93, 0.86)
-	if on_beat:  # en el beat: brilla verde (se ve que pegó al tempo)
-		mat.emission_enabled = true
-		mat.emission = Color(0.45, 1.0, 0.35)
-		mat.emission_energy_multiplier = 1.5
-	mat.roughness = 1.0
-	mi.material_override = mat
+	mi.material_override = ball_material(on_beat)
 	add_child(mi)
 	add_child(SmokeFx.make(24, 0.6, 1.0, 0.25, 0.6))
 

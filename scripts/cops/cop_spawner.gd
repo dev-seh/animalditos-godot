@@ -7,6 +7,7 @@ extends Node3D
 @export var cops_per_heat: Array[int] = [5, 7, 9, 12]
 @export var cars_per_heat: Array[int] = [0, 0, 1, 2]
 @export var min_spawn_distance: float = 38.0
+const SPAWN_STAGGER := 0.12  ## seg entre spawns cuando faltan varios
 
 var level: LevelBuilder
 var player: Player
@@ -37,11 +38,16 @@ func _ensure() -> void:
 		return
 	var lvl := GameState.heat_level
 	var cops := get_tree().get_nodes_in_group("cops")
-	for i in maxi(cops_per_heat[lvl] - cops.size(), 0):
-		_spawn_cop()
+	# de a UN poli por tick: instanciar el modelo cuesta ~10-20 ms, de a varios se nota el tirón
 	var cars := get_tree().get_nodes_in_group("patrol_cars")
 	var want_cars := mini(cars_per_heat[lvl], level.car_loops.size())
-	for i in range(cars.size(), want_cars):
+	var spawned := false
+	if cops.size() < cops_per_heat[lvl]:
+		spawned = _spawn_cop()
+	if spawned and (cops.size() + 1 < cops_per_heat[lvl] or cars.size() < want_cars):
+		_check = SPAWN_STAGGER
+	elif cars.size() < want_cars:  # también de a uno, en un tick sin poli nuevo
+		var i := cars.size()
 		var car: PatrolCar = car_scene.instantiate()
 		var loop: Curve3D = level.car_loops[i % level.car_loops.size()]
 		car.setup(loop, _far_offset_on(loop))
@@ -51,17 +57,18 @@ func _ensure() -> void:
 		if cars[i].global_position.distance_to(player.global_position) > min_spawn_distance:
 			cars[i].queue_free()
 
-func _spawn_cop() -> void:
+func _spawn_cop() -> bool:
 	var candidates: Array[Vector3] = []
 	for p in level.spawn_points:
 		if p.distance_to(player.global_position) >= min_spawn_distance:
 			candidates.append(p)
 	if candidates.is_empty():
-		return
+		return false
 	var cop: Cop = cop_scene.instantiate()
 	# el spawner está en el origen: posición local == global. Se setea antes de _ready (home).
 	cop.position = candidates[randi() % candidates.size()] + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))
 	add_child(cop)
+	return true
 
 func _far_offset_on(curve: Curve3D) -> float:
 	var length := curve.get_baked_length()

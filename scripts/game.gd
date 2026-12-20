@@ -54,6 +54,7 @@ func _on_level_built() -> void:
 	add_child(player)
 	cam.target = player
 	cam.global_position = player.global_position
+	cam.reset_physics_interpolation()  # que no "vuele" desde el origen en el primer frame
 	player.rhythm_hit.connect(func(hit, _e):
 		if hit == Music.Hit.MISS:
 			cam.add_trauma(0.18)
@@ -68,10 +69,13 @@ func _on_level_built() -> void:
 		cam.add_trauma(0.28 if hit != Music.Hit.MISS else 0.18))
 	director.all_collected.connect(_open_escape, CONNECT_DEFERRED)  # no crear Areas dentro de un callback de física
 	apply_scene(config.scene)
+	_apply_quality()
+	Progress.settings_changed.connect(_apply_quality)  # método propio: se desconecta solo al salir
 	twist = LevelTwist.create(config.twist)
 	add_child(twist)
 	twist.setup(self, config, level, player, director, spawner, hud, cam)
 
+	_prewarm()
 	# esperar a que el mapa de navegación se sincronice antes de soltar a los polis
 	for i in 3:
 		await get_tree().physics_frame
@@ -81,6 +85,36 @@ func _on_level_built() -> void:
 		_start()
 	else:
 		hud.show_intro(config)
+
+## Instancia una vez los modelos de poli y patrullero (con sus luces) durante la intro, en cámara,
+## para que el motor compile sus shaders/pipelines ahora y no a mitad de la persecución.
+func _prewarm() -> void:
+	var warm := Node3D.new()
+	warm.name = "Prewarm"
+	add_child(warm)
+	warm.global_position = cam.camera.global_position - cam.camera.global_basis.z * 6.0
+	warm.scale = Vector3.ONE * 0.01  # en cámara pero invisible a simple vista
+	for scene: PackedScene in [spawner.cop_scene, spawner.car_scene]:
+		var tmp := scene.instantiate()  # sin entrar al árbol: no corre _ready ni se suma a "cops"
+		var model: PackedScene = tmp.get(&"model_scene")
+		tmp.free()
+		if model:
+			warm.add_child(model.instantiate())
+	var l := OmniLight3D.new()
+	l.omni_range = 9.0
+	warm.add_child(l)
+	var c := Cogollo.new()  # el primer cogollo costaba ~60 ms (compilar sus shaders)
+	c.taken = true          # no cuenta como activo ni se puede agarrar
+	warm.add_child(c)
+	for beat in [false, true]:  # bola de humo común y en el beat
+		var mi := MeshInstance3D.new()
+		mi.mesh = SphereMesh.new()
+		mi.material_override = SmokeBall.ball_material(beat)
+		warm.add_child(mi)
+	warm.add_child(SmokeFx.make(4, 0.5, 1.0, 0.2, 0.5))
+	for i in 4:
+		await RenderingServer.frame_post_draw
+	warm.queue_free()
 
 func _on_beat(n: int) -> void:
 	GameState.on_beat(n)
@@ -188,6 +222,12 @@ func apply_scene(id: StringName) -> void:
 			env.adjustment_enabled = true
 			env.adjustment_saturation = 1.6
 			level.lamp_energy_mult = 1.6
+
+## Lo que depende de la escena en la calidad gráfica (el resto lo aplica Progress en el viewport).
+func _apply_quality() -> void:
+	var low := Progress.low_quality()
+	($Sun as DirectionalLight3D).shadow_enabled = not low
+	level.set_lamp_lights(not low)
 
 func _has_next() -> bool:
 	return config.number < LevelConfig.count() and Progress.is_unlocked(config.number + 1)

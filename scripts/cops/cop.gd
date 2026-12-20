@@ -67,7 +67,13 @@ func _ready() -> void:
 		if _skel:
 			_attach_props()
 			for b in ["leftArm1_LoResUpperArm", "rightArm1_LoResUpperArm", "leftLeg1_LoResUpperLeg", "rightLeg1_LoResUpperLeg"]:
-				_bones[b] = _skel.find_bone(b)
+				var idx := _skel.find_bone(b)
+				if idx < 0:
+					continue
+				# las poses de reposo no cambian: se calculan una vez y no en cada frame
+				var parent := _skel.get_bone_parent(idx)
+				var parent_rest := _skel.get_bone_global_rest(parent) if parent >= 0 else Transform3D.IDENTITY
+				_bones[b] = [idx, parent_rest.affine_inverse(), _skel.get_bone_global_rest(idx)]
 	cone.mesh = _make_cone_mesh(view_distance, fov_degrees)
 	GameState.sighting.connect(_on_radio_sighting)
 	_pick_patrol_target()
@@ -345,14 +351,12 @@ func _attach_props() -> void:
 
 ## Rota un hueso alrededor de su origen, en espacio del esqueleto, partiendo de la pose de reposo.
 func _pose_bone(bone: String, rot: Basis) -> void:
-	var idx: int = _bones.get(bone, -1)
-	if idx < 0:
+	var b: Array = _bones.get(bone, [])
+	if b.is_empty():
 		return
-	var parent := _skel.get_bone_parent(idx)
-	var parent_rest := _skel.get_bone_global_rest(parent) if parent >= 0 else Transform3D.IDENTITY
-	var rest := _skel.get_bone_global_rest(idx)
+	var rest: Transform3D = b[2]
 	var wanted := Transform3D(rot * rest.basis, rest.origin)
-	_skel.set_bone_pose_rotation(idx, (parent_rest.affine_inverse() * wanted).basis.get_rotation_quaternion())
+	_skel.set_bone_pose_rotation(b[0], ((b[1] as Transform3D) * wanted).basis.get_rotation_quaternion())
 
 var _cone_alpha: float = 0.12
 

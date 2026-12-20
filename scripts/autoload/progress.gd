@@ -19,7 +19,10 @@ var settings := {
 	"beat_pulse": true,      ## la cámara y el HUD laten con el beat
 	"fullscreen": false,
 	"character": "seh",
+	"quality": "alto",       ## alto | medio | bajo (ver apply_settings)
+	"vsync": true,
 }
+const QUALITIES := ["alto", "medio", "bajo"]
 ## "levels": { "1": {"best_time": 123.4, "best_combo": 20, "medals": ["escape", ...], "plays": 3} }
 var levels := {}
 var last_level: int = 1
@@ -96,10 +99,29 @@ func apply_settings() -> void:
 		_set_bus(music, float(settings.music_volume))
 	if sfx >= 0:
 		_set_bus(sfx, float(settings.sfx_volume))
+	_apply_quality()
 	if DisplayServer.get_name() != "headless":
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if settings.vsync else DisplayServer.VSYNC_DISABLED)
 		var want := DisplayServer.WINDOW_MODE_FULLSCREEN if settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
 		if DisplayServer.window_get_mode() != want and (settings.fullscreen or DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN):
 			DisplayServer.window_set_mode(want)
+
+## Calidad gráfica. Alto: MSAA 2x, sombras 4096. Medio: FXAA, sombras 2048.
+## Bajo: sin MSAA, render 3D al 75% con FSR, sin sombra del sol ni luces de faroles (las apaga el juego).
+func _apply_quality() -> void:
+	var q := String(settings.quality)
+	if q not in QUALITIES:
+		q = "alto"
+		settings.quality = q
+	var root := get_tree().root
+	root.msaa_3d = Viewport.MSAA_2X if q == "alto" else Viewport.MSAA_DISABLED
+	root.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if q == "medio" else Viewport.SCREEN_SPACE_AA_DISABLED
+	root.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if q == "bajo" else Viewport.SCALING_3D_MODE_BILINEAR
+	root.scaling_3d_scale = 0.75 if q == "bajo" else 1.0
+	RenderingServer.directional_shadow_atlas_set_size(4096 if q == "alto" else 2048, true)
+
+func low_quality() -> bool:
+	return settings.quality == "bajo"
 
 static func _set_bus(idx: int, slider01: float) -> void:
 	var g := clampf(slider01, 0.0, 1.0)

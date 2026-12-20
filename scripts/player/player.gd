@@ -60,6 +60,8 @@ var _dash_left: float = 0.0
 var _rhythm_left: float = 0.0  ## seg de sprint gratis/enganchado que quedan tras un pasito
 var _dash_dir: Vector3 = Vector3.BACK
 var _last_step_beat: int = -1000
+var _in_smoke: bool = false
+var _in_smoke_tick: int = -1
 
 @onready var visual: Node3D = $Visual
 
@@ -84,6 +86,13 @@ func _spawn_model() -> void:
 		c.queue_free()
 	_attach_weapon()
 	_anim = _model.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	# con interpolación de física, el esqueleto (y el arma pegada a la mano) se actualizan en el tick
+	# de física: así el motor los interpola junto con el cuerpo y el arma no tiembla
+	if _anim:
+		_anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_PHYSICS
+	var skel := _model.find_child("Skeleton3D", true, false) as Skeleton3D
+	if skel:
+		skel.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_PHYSICS
 	if _anim and stats.anim_library:
 		_anim.add_animation_library(&"char", stats.anim_library)
 		_play(&"idle", 0.0)
@@ -115,10 +124,16 @@ func is_hidden() -> bool:
 		return false
 	if hide_zones > 0:
 		return true
-	for c in get_tree().get_nodes_in_group("smoke_clouds"):
-		if (c as SmokeCloud).contains(global_position):
-			return true
-	return false
+	# lo preguntan todos los polis en cada tick: se calcula una vez por tick de física
+	var tick := Engine.get_physics_frames()
+	if tick != _in_smoke_tick:
+		_in_smoke_tick = tick
+		_in_smoke = false
+		for c in get_tree().get_nodes_in_group("smoke_clouds"):
+			if (c as SmokeCloud).contains(global_position):
+				_in_smoke = true
+				break
+	return _in_smoke
 
 func chest_position() -> Vector3:
 	return global_position + Vector3(0, 1.6, 0)

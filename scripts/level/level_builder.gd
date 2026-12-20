@@ -344,14 +344,20 @@ func _add_beat_lamp(pos: Vector3) -> void:
 	_lamp_lights.append(light)
 	lamp_positions.append(pos)
 
+## Calidad baja: los faroles quedan como esferas brillantes, sin luz real (son la mayor parte de las luces).
+func set_lamp_lights(on: bool) -> void:
+	for l in _lamp_lights:
+		l.visible = on
+
 ## Un solo _process para todos los faroles: suben de golpe en el beat y bajan hasta el siguiente.
 func _process(_delta: float) -> void:
 	if _lamp_lights.is_empty():
 		return
 	var k := Music.beat_pulse(5.0) if bool(Progress.settings.beat_pulse) else 0.0
 	var e := LAMP_ENERGY * lamp_energy_mult * (0.55 + 1.3 * k)
-	for l in _lamp_lights:
-		l.light_energy = e
+	if _lamp_lights[0].visible:
+		for l in _lamp_lights:
+			l.light_energy = e
 	_lamp_mat.albedo_color = Color(1.0, 0.85, 0.55).lerp(Color(1.0, 1.0, 0.9), k)
 
 func _exit_tree() -> void:

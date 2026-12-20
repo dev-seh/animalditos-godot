@@ -336,12 +336,12 @@ func _test_game_smoke() -> void:
 	check(player.stats.id == &"briz", "con el personaje elegido")
 	check(player.find_child("Weapon", true, false) != null, "Briz lleva el arma en la mano")
 	check(level.escape_candidates.size() == 4, "hay 4 paradas candidatas")
-	for i in 30:
-		if get_tree().get_nodes_in_group("cops").size() > 0:
+	var want_cops: int = game.config.cops_per_heat[0]
+	for i in 120:  # salen de a uno (cada 0.12 s) para no trabar el frame
+		if get_tree().get_nodes_in_group("cops").size() >= want_cops:
 			break
 		await get_tree().physics_frame
 	var n_cops := get_tree().get_nodes_in_group("cops").size()
-	var want_cops: int = game.config.cops_per_heat[0]
 	check(n_cops == want_cops, "arrancan %d polis en el tema 1 (hay %d)" % [want_cops, n_cops])
 	check(gs.started and Music.is_playing(), "arranca el tema y la partida")
 	var nav_map := level.get_world_3d().navigation_map

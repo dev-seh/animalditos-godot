@@ -31,6 +31,8 @@ func _ready() -> void:
 	_check(v, "Ventana de ritmo amplia (más fácil)", "beat_assist")
 	_check(v, "La cámara y los cogollos laten con el beat", "beat_pulse")
 	_check(v, "Pantalla completa", "fullscreen")
+	_check(v, "VSync (sin cortes de imagen; apagalo si sentís retraso)", "vsync")
+	_quality_row(v)
 
 	var back := UiTheme.button("Volver", 24)
 	back.pressed.connect(close)
@@ -92,6 +94,31 @@ func _check(parent: Container, text: String, key: String) -> void:
 	cb.toggled.connect(func(on): Progress.set_setting(key, on))
 	UiTheme.juice(cb)
 	parent.add_child(cb)
+
+## Calidad: un botón que rota Alto → Medio → Bajo (anda igual con mouse, teclado y joystick).
+func _quality_row(parent: Container) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	var l := UiTheme.label("Calidad gráfica", 22)
+	l.custom_minimum_size.x = 250
+	row.add_child(l)
+	var b := UiTheme.button("", 20, Vector2(200, 40))
+	var help := UiTheme.label("", 16, UiTheme.DIM)
+	help.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var texts := {"alto": "Sombras y bordes suaves", "medio": "Para PCs con gráficos integrados", "bajo": "Para notebooks viejas: menos luces y resolución"}
+	var refresh := func():
+		var q := String(Progress.settings.quality)
+		b.text = q.to_upper()
+		help.text = texts.get(q, "")
+	refresh.call()
+	b.pressed.connect(func():
+		var i := Progress.QUALITIES.find(String(Progress.settings.quality))
+		Progress.set_setting("quality", Progress.QUALITIES[(i + 1) % Progress.QUALITIES.size()])
+		refresh.call())
+	row.add_child(b)
+	row.add_child(help)
+	parent.add_child(row)
 
 func _refresh_suggestion() -> void:
 	if _suggest == null:

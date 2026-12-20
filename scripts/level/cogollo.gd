@@ -20,6 +20,7 @@ var _t: float = 0.0
 
 func _ready() -> void:
 	add_to_group("cogollos")
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF  # no se mueve; el brote gira en _process
 	collision_layer = 0
 	collision_mask = 2  # jugador
 	monitorable = false
@@ -42,18 +43,11 @@ func _build_visual() -> void:
 	_bud = Node3D.new()
 	_bud.position.y = 1.3
 	add_child(_bud)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.3, 0.75, 0.25)
-	mat.emission_enabled = true
-	mat.emission = GREEN
-	mat.emission_energy_multiplier = 1.2
-	mat.roughness = 0.6
-	_mat = mat
-	var hair := StandardMaterial3D.new()
-	hair.albedo_color = Color(0.95, 0.6, 0.25)
-	hair.emission_enabled = true
-	hair.emission = Color(1.0, 0.55, 0.2)
-	hair.emission_energy_multiplier = 0.8
+	# materiales compartidos: crear uno nuevo por cogollo hacía que Godot recompilara el shader
+	# (~60 ms) cada vez que no quedaba ninguno vivo. El del brote se duplica sólo si se va a secar.
+	_mat = _shared(&"bud") if dry_beats <= 0 else _shared(&"bud").duplicate()
+	var mat := _mat
+	var hair := _shared(&"hair")
 	# cuerpo: conos superpuestos (forma de cogollo) + "pelitos" naranjas
 	for i in 4:
 		var mi := MeshInstance3D.new()
@@ -89,11 +83,7 @@ func _build_visual() -> void:
 	torus.inner_radius = 1.1
 	torus.outer_radius = 1.3
 	_ring.mesh = torus
-	var rm := StandardMaterial3D.new()
-	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	rm.albedo_color = Color(GREEN, 0.55)
-	_ring.material_override = rm
+	_ring.material_override = _shared(&"ring")
 	_ring.position.y = 0.12
 	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_ring)
@@ -104,14 +94,36 @@ func _build_visual() -> void:
 	cyl.bottom_radius = 0.25
 	cyl.height = 14.0
 	beam.mesh = cyl
-	var bm := StandardMaterial3D.new()
-	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	bm.albedo_color = Color(GREEN, 0.18)
-	beam.material_override = bm
+	beam.material_override = _shared(&"beam")
 	beam.position.y = 7.0
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(beam)
+
+static var _materials := {}
+
+## Materiales de todos los cogollos (viven todo el juego: mantienen compilado su shader).
+static func _shared(id: StringName) -> StandardMaterial3D:
+	if _materials.has(id):
+		return _materials[id]
+	var m := StandardMaterial3D.new()
+	match id:
+		&"bud":
+			m.albedo_color = Color(0.3, 0.75, 0.25)
+			m.emission_enabled = true
+			m.emission = GREEN
+			m.emission_energy_multiplier = 1.2
+			m.roughness = 0.6
+		&"hair":
+			m.albedo_color = Color(0.95, 0.6, 0.25)
+			m.emission_enabled = true
+			m.emission = Color(1.0, 0.55, 0.2)
+			m.emission_energy_multiplier = 0.8
+		&"ring", &"beam":
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.albedo_color = Color(GREEN, 0.55 if id == &"ring" else 0.18)
+	_materials[id] = m
+	return m
 
 func _process(delta: float) -> void:
 	if taken:

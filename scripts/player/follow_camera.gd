@@ -18,6 +18,8 @@ var _shake_t: float = 0.0
 var _base_fov: float = 75.0
 var _kick: float = 0.0
 var _dash_kick: float = 0.0
+var _ahead: Vector3 = Vector3.ZERO  ## look-ahead suavizado: al dar vuelta no pega un latigazo
+@export var look_ahead_smoothing: float = 3.0
 
 @onready var camera: Camera3D = $Camera3D
 
@@ -67,8 +69,10 @@ func _apply_offset() -> void:
 func _physics_process(delta: float) -> void:
 	if target == null:
 		return
-	var goal := target.global_position
+	var want := Vector3.ZERO
 	if target is CharacterBody3D:
 		var v: Vector3 = (target as CharacterBody3D).velocity
-		goal += Vector3(v.x, 0, v.z) * look_ahead
+		want = Vector3(v.x, 0, v.z) * look_ahead
+	_ahead = _ahead.lerp(want, 1.0 - exp(-look_ahead_smoothing * delta))
+	var goal := target.global_position + _ahead
 	global_position = global_position.lerp(goal, 1.0 - exp(-smoothing * delta))
