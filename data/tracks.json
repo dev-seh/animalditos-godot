@@ -1,0 +1,176 @@
+{
+  "album": "ERROR 404",
+  "tracks": [
+    {
+      "number": 1,
+      "title": "Piú Avanti",
+      "file": "res://assets/music/01_piu_avanti.ogg",
+      "source": "PIU AVANTI interludio - psicodelica v2 - MASTER.wav",
+      "duration": 96.52,
+      "bpm": 91.0,
+      "beat_offset": 0.3
+    },
+    {
+      "number": 2,
+      "title": "Galletita Tropicana",
+      "file": "res://assets/music/02_galletita_tropicana.ogg",
+      "source": "Galletita_Tropicana_MIX_v2 - MASTER.wav",
+      "duration": 110.59,
+      "bpm": 88.0,
+      "beat_offset": 0.645
+    },
+    {
+      "number": 3,
+      "title": "Dr. Pepa",
+      "file": "res://assets/music/03_dr_pepa.ogg",
+      "source": "DR PEPA - Tribal Record 2025 - MASTER.wav",
+      "duration": 107.66,
+      "bpm": 97.0,
+      "beat_offset": 0.575
+    },
+    {
+      "number": 4,
+      "title": "Alhajas",
+      "file": "res://assets/music/04_alhajas.ogg",
+      "source": "ALHAJAS - Boom Bap Master - MASTER.wav",
+      "duration": 129.25,
+      "bpm": 89.0,
+      "beat_offset": 0.065
+    },
+    {
+      "number": 5,
+      "title": "Temporada de Caza",
+      "file": "res://assets/music/05_temporada_de_caza.ogg",
+      "source": "TEMPORADA DE CAZA - MIX BOOM BAP (SIN DIALOGOS) - MASTER.wav",
+      "duration": 143.17,
+      "bpm": 90.0,
+      "beat_offset": 0.63
+    },
+    {
+      "number": 6,
+      "title": "Inspector Cobani",
+      "file": "res://assets/music/06_inspector_cobani.ogg",
+      "source": "Inspector Cobani V2 - MEZCLA 2026 - MASTER.wav",
+      "duration": 156.11,
+      "bpm": 88.0,
+      "beat_offset": 0.65
+    },
+    {
+      "number": 7,
+      "title": "Postdata (con Yordu)",
+      "file": "res://assets/music/07_postdata_con_yordu.ogg",
+      "source": "Postdata con Yordu - MEZCLA v2.4 - MASTER.wav",
+      "duration": 156.91,
+      "bpm": 89.0,
+      "beat_offset": 0.615
+    },
+    {
+      "number": 8,
+      "title": "Modo Zen-cillo",
+      "file": "res://assets/music/08_modo_zen_cillo.ogg",
+      "source": "MODO ZEN-CILLO_master_v6_sin_apoyos - MASTER.wav",
+      "duration": 166.4,
+      "bpm": 93.0,
+      "beat_offset": 0.58
+    },
+    {
+      "number": 9,
+      "title": "El que Adivina",
+      "file": "res://assets/music/09_el_que_adivina.ogg",
+      "source": "EL QUE ADIVINA - MEZCLA 2026 - MASTER.wav",
+      "duration": 168.86,
+      "bpm": 94.0,
+      "beat_offset": 0.02
+    },
+    {
+      "number": 10,
+      "title": "Antivirulana",
+      "file": "res://assets/music/10_antivirulana.ogg",
+      "source": "antivirulana - mezcla master - MASTER.wav",
+      "duration": 170.6,
+      "bpm": 94.0,
+      "beat_offset": 0.56
+    },
+    {
+      "number": 11,
+      "title": "154 # 2Jul",
+      "file": "res://assets/music/11_154_2jul.ogg",
+      "source": "154 # 2Jul - MEZCLA v2 - MASTER.wav",
+      "duration": 181.03,
+      "bpm": 102.66,
+      "beat_offset": 0.35
+    },
+    {
+      "number": 12,
+      "title": "N.D.S.",
+      "file": "res://assets/music/12_n_d_s.ogg",
+      "source": "N.D.S. - MEZCLA v2 sin dialogo - MASTER.wav",
+      "duration": 185.91,
+      "bpm": 87.0,
+      "beat_offset": 0.655
+    },
+    {
+      "number": 13,
+      "title": "Gloria",
+      "file": "res://assets/music/13_gloria.ogg",
+      "source": "GLORIA - Tribal Record 2025 - MASTER.wav",
+      "duration": 185.93,
+      "bpm": 95.0,
+      "beat_offset": 0.045
+    },
+    {
+      "number": 14,
+      "title": "Lowrider",
+      "file": "res://assets/music/14_lowrider.ogg",
+      "source": "19 - Lowrider - MASTER.wav",
+      "duration": 200.3,
+      "bpm": 100.0,
+      "beat_offset": 0.53
+    },
+    {
+      "number": 15,
+      "title": "La Cosa Verde Seca",
+      "file": "res://assets/music/15_la_cosa_verde_seca.ogg",
+      "source": "LA COSA VERDE SECA - Tribal Record 2025 - MASTER.wav",
+      "duration": 213.12,
+      "bpm": 89.0,
+      "beat_offset": 0.4
+    },
+    {
+      "number": 16,
+      "title": "El Velón",
+      "file": "res://assets/music/16_el_velon.ogg",
+      "source": "EL VELON - Mezcla 2026 v3 (seca) - MASTER.wav",
+      "duration": 232.76,
+      "bpm": 84.0,
+      "beat_offset": 0.69
+    },
+    {
+      "number": 17,
+      "title": "Alto Rancio",
+      "file": "res://assets/music/17_alto_rancio.ogg",
+      "source": "Alto rancio - mezcla - MASTER.wav",
+      "duration": 235.34,
+      "bpm": 98.0,
+      "beat_offset": 0.54
+    },
+    {
+      "number": 18,
+      "title": "1MG",
+      "file": "res://assets/music/18_1mg.ogg",
+      "source": "1MG - Tribal Record 2025 - MASTER.wav",
+      "duration": 254.52,
+      "bpm": 80.0,
+      "beat_offset": 0.32
+    },
+    {
+      "number": 19,
+      "title": "El Tiempo Pasa",
+      "file": "res://assets/music/19_el_tiempo_pasa.ogg",
+      "source": "EL TIEMPO PASA - Tribal Record 2025 - MASTER.wav",
+      "duration": 295.56,
+      "bpm": 89.0,
+      "beat_offset": 0.305
+    }
+  ]
+}

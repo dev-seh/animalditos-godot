@@ -1,0 +1,155 @@
+## Genera res://assets/characters/<personaje>/anims.res a partir de los anim_*.fbx de Mixamo.
+## Uso: godot --headless --path . -s tools/build_anims.gd
+## Si un personaje no tiene una animación, la toma de otro (escalando la altura de la cadera).
+extends SceneTree
+
+const CHARACTERS := ["seh", "briz"]
+const BASE_MODEL := "anim_Run.fbx"
+# nombre de archivo (sin "anim_" ni ".fbx") -> nombre de la animación en la librería
+# Ojo: "Run" y "Fast Run" van cruzados a propósito (se ven mejor así en el juego).
+const NAME_MAP := {
+	"Idle": "idle", "Walking": "walk", "Slow Run": "jog", "Run": "sprint", "Running": "run_alt",
+	"Fast Run": "run", "Drunk Run Forward": "tired", "Run Look Back": "look_back",
+	"Look Behind Run": "look_behind",
+}
+const HIPS := "mixamorig_Hips"
+
+func _init() -> void:
+	var sources := {}  # anim_name -> Array[{char, anim, hips_y}]
+	var base_hips := {}
+	for c in CHARACTERS:
+		var dir := "res://assets/characters/%s" % c
+		# la altura de cadera de referencia es la del modelo jugable (tools/build_character.gd), si existe
+		var model := "%s/%s_model.tscn" % [dir, c]
+		base_hips[c] = _hips_rest_y(model if ResourceLoader.exists(model) else dir + "/" + BASE_MODEL)
+		for f in DirAccess.get_files_at(dir):
+			if not (f.begins_with("anim_") and f.get_extension().to_lower() == "fbx"):
+				continue
+			var key := f.trim_prefix("anim_").get_basename()
+			if not NAME_MAP.has(key):
+				print("  (ignorado) ", f)
+				continue
+			var path := dir + "/" + f
+			var anim := _extract(path)
+			if anim == null:
+				push_error("Sin animación mixamo en " + path)
+				continue
+			var name: String = NAME_MAP[key]
+			if not sources.has(name): sources[name] = []
+			sources[name].append({"char": c, "anim": anim, "hips_y": _hips_rest_y(path)})
+	for c in CHARACTERS:
+		var lib := AnimationLibrary.new()
+		for name in sources:
+			var pick = null
+			for s in sources[name]:
+				if s.char == c: pick = s
+			if pick == null: pick = sources[name][0]
+			var a: Animation = pick.anim.duplicate(true)
+			_scale_hips(a, base_hips[c] / pick.hips_y)
+			a.loop_mode = Animation.LOOP_LINEAR
+			lib.add_animation(name, a)
+			print("%s: %s <- %s (hips x%.2f)" % [c, name, pick.char, base_hips[c] / pick.hips_y])
+		if not lib.has_animation("idle") and lib.has_animation("walk"):
+			lib.add_animation("idle", _make_idle(lib.get_animation("walk"), IDLE_ARMS_DOWN.get(c, 0.4)))
+			print("%s: idle <- generada (pose media del walk + respiración)" % c)
+		var out := "res://assets/characters/%s/anims.res" % c
+		var err := ResourceSaver.save(lib, out)
+		print("guardado ", out, " err=", err)
+	quit()
+
+func _extract(path: String) -> Animation:
+	var n: Node = load(path).instantiate()
+	var result: Animation = null
+	for ap in n.find_children("*", "AnimationPlayer", true, false):
+		if ap.has_animation("mixamo_com"):
+			result = ap.get_animation("mixamo_com")
+	n.free()
+	return result
+
+func _hips_rest_y(path: String) -> float:
+	var n: Node = load(path).instantiate()
+	var y := 1.0
+	for s in n.find_children("*", "Skeleton3D", true, false):
+		var i: int = s.find_bone(HIPS)
+		if i >= 0: y = s.get_bone_global_rest(i).origin.y
+	n.free()
+	return y
+
+func _scale_hips(a: Animation, k: float) -> void:
+	if is_equal_approx(k, 1.0): return
+	for t in a.get_track_count():
+		if a.track_get_type(t) == Animation.TYPE_POSITION_3D and str(a.track_get_path(t)).ends_with(HIPS):
+			for i in a.track_get_key_count(t):
+				a.track_set_key_value(t, i, a.track_get_key_value(t, i) * k)
+
+
+## Idle sintética: la pose media de todo el ciclo de walk (brazos abajo, piernas derechas) con
+## respiración en el torso, un leve vaivén de brazos y la cabeza mirando de a ratos a los costados.
+const IDLE_LEN := 4.0
+const IDLE_FPS := 15.0
+const IDLE_WAVES := {
+	# hueso: [eje local, amplitud (rad), ciclos en IDLE_LEN, fase]
+	"Spine": [Vector3.RIGHT, 0.012, 2.0, 0.0],
+	"Spine1": [Vector3.RIGHT, 0.02, 2.0, 0.3],
+	"Spine2": [Vector3.RIGHT, 0.025, 2.0, 0.5],
+	"Neck": [Vector3.RIGHT, -0.02, 2.0, 0.6],
+	"LeftShoulder": [Vector3.FORWARD, 0.02, 2.0, 0.5],
+	"RightShoulder": [Vector3.FORWARD, -0.02, 2.0, 0.5],
+	"LeftArm": [Vector3.RIGHT, 0.04, 1.0, 0.0],
+	"RightArm": [Vector3.RIGHT, 0.03, 1.0, 1.4],
+	"LeftForeArm": [Vector3.RIGHT, 0.04, 1.0, 0.7],
+	"Head": [Vector3.UP, 0.18, 1.0, 0.0],
+}
+
+# la media del walk deja los brazos medio abiertos: se bajan un poco más
+# cuánto se bajan los brazos (rad, eje X local del brazo) según el ancho de la remera de cada uno
+const IDLE_ARMS_DOWN := {"seh": 0.28, "briz": 0.55}
+
+func _make_idle(walk: Animation, arms_down: float) -> Animation:
+	var a := Animation.new()
+	a.length = IDLE_LEN
+	a.loop_mode = Animation.LOOP_LINEAR
+	var samples := 32
+	for t in walk.get_track_count():
+		var path := walk.track_get_path(t)
+		var bone := str(path).get_slice(":", 1).trim_prefix("mixamorig_")
+		match walk.track_get_type(t):
+			Animation.TYPE_ROTATION_3D:
+				# promedio de cuaterniones (con el signo alineado al primero)
+				var first := walk.rotation_track_interpolate(t, 0.0)
+				var acc := Vector4.ZERO
+				for i in samples:
+					var q := walk.rotation_track_interpolate(t, walk.length * i / samples)
+					if q.dot(first) < 0.0: q = -q
+					acc += Vector4(q.x, q.y, q.z, q.w)
+				acc = acc.normalized()
+				var base := Quaternion(acc.x, acc.y, acc.z, acc.w)
+				if bone == "LeftArm" or bone == "RightArm":
+					base = base * Quaternion(Vector3.RIGHT, arms_down)
+				var nt := a.add_track(Animation.TYPE_ROTATION_3D)
+				a.track_set_path(nt, path)
+				var wave = IDLE_WAVES.get(bone)
+				if wave == null:
+					a.rotation_track_insert_key(nt, 0.0, base)
+					continue
+				var head_look: bool = bone == "Head"
+				for k in int(IDLE_LEN * IDLE_FPS) + 1:
+					var time := k / IDLE_FPS
+					var ph: float = TAU * float(wave[2]) * time / IDLE_LEN + float(wave[3])
+					# la cabeza mira a un lado, vuelve y mira al otro (con pausas): sin^3 la deja quieta en el medio
+					var s: float = pow(sin(ph), 3.0) if head_look else sin(ph)
+					a.rotation_track_insert_key(nt, time, base * Quaternion(wave[0] as Vector3, float(wave[1]) * s))
+			Animation.TYPE_POSITION_3D:
+				var acc := Vector3.ZERO
+				for i in samples:
+					acc += walk.position_track_interpolate(t, walk.length * i / samples)
+				acc /= samples
+				var first := walk.position_track_interpolate(t, 0.0)
+				var base := Vector3(first.x, acc.y, first.z)
+				var nt := a.add_track(Animation.TYPE_POSITION_3D)
+				a.track_set_path(nt, path)
+				# la cadera baja apenas al exhalar
+				for k in int(IDLE_LEN * IDLE_FPS) + 1:
+					var time := k / IDLE_FPS
+					a.position_track_insert_key(nt, time, base - Vector3(0, absf(acc.y) * 0.006 * (1.0 + sin(TAU * 2.0 * time / IDLE_LEN)), 0))
+	return a

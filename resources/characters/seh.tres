@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="CharacterStats" load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/character_stats.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/characters/seh/seh_model.tscn" id="2"]
+[ext_resource type="AnimationLibrary" path="res://assets/characters/seh/anims.res" id="3"]
+[ext_resource type="ArrayMesh" path="res://assets/characters/seh/seh_weapon.res" id="4"]
+
+[resource]
+script = ExtResource("1")
+id = &"seh"
+display_name = "Seh"
+blurb = "Rápido como rata por tirante.
+Sprint más veloz, se cansa antes."
+model_scene = ExtResource("2")
+anim_library = ExtResource("3")
+weapon_mesh = ExtResource("4")
+weapon_scale = 0.741
+model_scale = 0.243
+walk_speed = 2.6
+run_speed = 5.8
+sprint_speed = 9.2
+tired_speed = 3.2
+max_stamina = 90.0
+stamina_drain = 28.0
+stamina_regen = 15.0

@@ -1,0 +1,328 @@
+## Jugador: movimiento top-down relativo a la cámara, sprint con aguante y animaciones Mixamo.
+class_name Player
+extends CharacterBody3D
+
+signal power_changed(value: float, max_value: float, smoking: bool)
+signal stamina_changed(value: float, max_value: float, tired: bool)
+signal rhythm_hit(hit: int, error: float)  ## pasito juzgado (Music.Hit, seg respecto del beat)
+
+const DASH_TIME := 0.22         ## pasito en el beat: arranque corto sin gastar aguante
+const DASH_SPEED_MULT := 1.5    ## × sprint_speed
+const DASH_STAMINA := 10.0      ## aguante que devuelve cada pasito en tempo
+const STUMBLE_TIME := 0.35      ## pasito fuera de tempo: trastabillás
+const FLOW_REGEN_MULT := 2.0
+const ON_BEAT_BALL_COST := 0.5  ## la bola en el beat (o en FLOW) cuesta la mitad
+
+const GRAVITY := 20.0
+const TURN_SPEED := 12.0
+## Velocidad (m/s) a la que cada animación se ve "bien" a speed_scale 1. Ajustar a ojo.
+const ANIM_NOMINAL := {
+	"walk": 2.15, "jog": 5.4, "run": 7.4, "sprint": 5.1, "tired": 4.6, "look_back": 7.4,  # ×1.35 (personajes agrandados)
+}
+
+@export var stats: CharacterStats
+## Cámara usada para orientar el input (si es null, se usa el eje del mundo).
+@export var camera: Camera3D
+
+var stamina: float = 100.0
+var tired: bool = false
+var sprinting: bool = false
+var hide_zones: int = 0
+var smoking: bool = false
+var spraying: bool = false
+var power: float = 0.0  ## se carga fumando
+## true mientras algún poli está en persecución (lo maneja el spawner/polis).
+var chased: bool = false
+
+var _model: Node3D
+var _anim: AnimationPlayer
+var _current_anim: StringName = &""
+var _look_back_timer: float = 0.0
+var _ball_cd: float = 0.0
+var _aim_time: float = 0.0          ## segundos que sigue apuntando
+var _aim_dir: Vector3 = Vector3.BACK
+var _spray_empty: bool = false
+var _stream: SmokeStream
+var _weapon_pose: WeaponPose
+var _puff_fx: CPUParticles3D
+var _dash_left: float = 0.0
+var _stumble_left: float = 0.0
+var _dash_dir: Vector3 = Vector3.BACK
+var _last_step_beat: int = -1000
+
+@onready var visual: Node3D = $Visual
+
+func _ready() -> void:
+	add_to_group("player")
+	if stats == null:
+		stats = GameState.stats()
+	stamina = stats.max_stamina
+	_spawn_model()
+	_puff_fx = SmokeFx.make(10, 0.8, 0.3, 0.05, 0.8)
+	_puff_fx.position = Vector3(0, 2.0, 0.6)
+	_puff_fx.emitting = false
+	visual.add_child(_puff_fx)
+	_stream = SmokeStream.new()
+	add_child(_stream)
+
+func _spawn_model() -> void:
+	_model = stats.model_scene.instantiate()
+	_model.scale = Vector3.ONE * stats.model_scale
+	visual.add_child(_model)
+	for c in _model.find_children("*", "Camera3D", true, false):
+		c.queue_free()
+	_attach_weapon()
+	_anim = _model.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if _anim and stats.anim_library:
+		_anim.add_animation_library(&"char", stats.anim_library)
+		_play(&"idle", 0.0)
+
+func _attach_weapon() -> void:
+	if stats.weapon_mesh == null:
+		return
+	var skel := _model.find_child("Skeleton3D", true, false) as Skeleton3D
+	if skel == null or skel.find_bone(stats.weapon_bone) < 0:
+		push_warning("No encuentro el hueso del arma: %s" % stats.weapon_bone)
+		return
+	var att := BoneAttachment3D.new()
+	att.name = "WeaponSlot"
+	att.bone_name = stats.weapon_bone
+	skel.add_child(att)
+	var mi := MeshInstance3D.new()
+	mi.name = "Weapon"
+	mi.mesh = stats.weapon_mesh
+	mi.scale = Vector3.ONE * stats.weapon_scale
+	att.add_child(mi)
+	_weapon_pose = WeaponPose.new()
+	skel.add_child(_weapon_pose)
+	_weapon_pose.setup(skel, mi, stats.mouth_offset)
+
+## ¿Está escondido? (en un arbusto/callejón y sin sprintar)
+func is_hidden() -> bool:
+	if sprinting:
+		return false
+	if hide_zones > 0:
+		return true
+	for c in get_tree().get_nodes_in_group("smoke_clouds"):
+		if (c as SmokeCloud).contains(global_position):
+			return true
+	return false
+
+func chest_position() -> Vector3:
+	return global_position + Vector3(0, 1.6, 0)
+
+func _physics_process(delta: float) -> void:
+	if not is_on_floor():
+		velocity.y -= GRAVITY * delta
+	else:
+		velocity.y = 0.0
+
+	var input := Vector2.ZERO
+	if GameState.playing():
+		input = Input.get_vector(&"move_left", &"move_right", &"move_up", &"move_down")
+	var dir := Vector3(input.x, 0.0, input.y)
+	if camera:
+		dir = dir.rotated(Vector3.UP, camera.global_rotation.y)
+	var amount := minf(input.length(), 1.0)
+
+	_update_smoke(delta, dir)
+	var wants_sprint := Input.is_action_pressed(&"sprint") and amount > 0.1 and GameState.playing() and not smoking and _aim_time <= 0.0
+	var st := step_stamina(stamina, tired, wants_sprint, delta, stats, FLOW_REGEN_MULT if GameState.flow else 1.0)
+	stamina = st.stamina
+	tired = st.tired
+	sprinting = st.sprinting
+	stamina_changed.emit(stamina, stats.max_stamina, tired)
+
+	_dash_left = maxf(_dash_left - delta, 0.0)
+	_stumble_left = maxf(_stumble_left - delta, 0.0)
+	var target_speed: float
+	if _dash_left > 0.0:
+		target_speed = stats.sprint_speed * DASH_SPEED_MULT
+		if amount > 0.1:
+			_dash_dir = dir.normalized()
+		dir = _dash_dir
+		amount = 1.0
+	elif _stumble_left > 0.0:
+		target_speed = stats.walk_speed * 0.6
+	elif smoking or spraying:
+		target_speed = stats.walk_speed
+	elif tired:
+		target_speed = stats.tired_speed
+	elif sprinting:
+		target_speed = stats.sprint_speed
+	elif Input.is_action_pressed(&"walk"):
+		target_speed = stats.walk_speed
+	else:
+		target_speed = lerpf(stats.walk_speed, stats.run_speed, clampf((amount - 0.3) / 0.6, 0.0, 1.0))
+	var target_vel := dir.normalized() * target_speed * (1.0 if amount > 0.1 else 0.0)
+
+	var accel := stats.acceleration * (3.0 if _dash_left > 0.0 else 1.0)
+	var hv := Vector3(velocity.x, 0, velocity.z).move_toward(target_vel, accel * delta)
+	velocity.x = hv.x
+	velocity.z = hv.z
+	move_and_slide()
+
+	var speed := hv.length()
+	if _aim_time > 0.0:
+		visual.rotation.y = lerp_angle(visual.rotation.y, atan2(_aim_dir.x, _aim_dir.z), minf(25.0 * delta, 1.0))
+	elif speed > 0.2:
+		var target_yaw := atan2(hv.x, hv.z)  # los modelos Mixamo miran hacia +Z
+		visual.rotation.y = lerp_angle(visual.rotation.y, target_yaw, TURN_SPEED * delta)
+	_update_animation(speed, delta)
+
+# --- Humo: fumar carga poder; bola y chorro lo gastan ---------------------------
+
+func _update_smoke(delta: float, move_dir: Vector3) -> void:
+	_ball_cd = maxf(_ball_cd - delta, 0.0)
+	_aim_time = maxf(_aim_time - delta, 0.0)
+	var can_act := GameState.playing()
+	var wants_spray := can_act and Input.is_action_pressed(&"spray")
+	var wants_ball := can_act and Input.is_action_pressed(&"shoot")
+	if not wants_spray:
+		_spray_empty = false
+
+	spraying = wants_spray and power > 0.0 and not _spray_empty
+	if spraying or wants_ball:
+		_aim_dir = _aim_direction(move_dir)
+	if spraying:
+		power = maxf(power - stats.spray_drain * delta, 0.0)
+		_spray_empty = power <= 0.0  # hay que soltar y volver a fumar
+		_aim_time = 0.2
+	elif wants_ball and _ball_cd <= 0.0 and power >= ball_cost():
+		var on_beat := Music.judge() != Music.Hit.MISS
+		power -= ball_cost(on_beat)
+		_ball_cd = stats.ball_cooldown
+		_aim_time = 0.35
+		_fire_ball()
+
+	smoking = can_act and _aim_time <= 0.0 and power < stats.max_power and Input.is_action_pressed(&"smoke")
+	if smoking:
+		power = minf(power + stats.power_gain * delta, stats.max_power)
+
+	_puff_fx.emitting = smoking or _dash_left > 0.0
+	var muzzle := chest_position()
+	if _weapon_pose:
+		_weapon_pose.mode = WeaponPose.Mode.AIM if _aim_time > 0.0 \
+			else (WeaponPose.Mode.SMOKE if smoking else WeaponPose.Mode.NONE)
+		muzzle = _weapon_pose.ember_position()
+		_puff_fx.global_position = muzzle
+	_stream.update(spraying, muzzle, chest_position(), _aim_dir, delta)
+	power_changed.emit(power, stats.max_power, smoking)
+
+## Costo de una bola: la mitad si cae en el beat o si estás en FLOW.
+func ball_cost(on_beat: bool = false) -> float:
+	return stats.ball_cost * (ON_BEAT_BALL_COST if on_beat or GameState.flow else 1.0)
+
+# --- Ritmo: el "pasito" ---------------------------------------------------------------
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"beat") and not event.is_echo() and GameState.playing():
+		beat_step(Music.judge(), Music.last_error, Music.nearest_beat())
+
+## Pasito: en el beat = arranque rápido gratis (+combo); fuera de tempo o dos veces en el mismo beat = trastabillás.
+func beat_step(hit: int, error: float, beat_index: int) -> void:
+	if hit != Music.Hit.MISS and beat_index == _last_step_beat:
+		hit = Music.Hit.MISS  # no vale spamear
+	if hit == Music.Hit.MISS:
+		_stumble_left = STUMBLE_TIME
+		_dash_left = 0.0
+		velocity.x *= 0.3  # frenada seca: se siente el pifie
+		velocity.z *= 0.3
+	else:
+		_last_step_beat = beat_index
+		_dash_left = DASH_TIME
+		_dash_dir = visual.global_transform.basis.z.normalized()
+		stamina = minf(stamina + DASH_STAMINA, stats.max_stamina)
+		_puff_fx.restart()
+		_puff_fx.emitting = true
+	GameState.register_rhythm(hit, beat_index, error)
+	rhythm_hit.emit(hit, error)
+
+func is_dashing() -> bool:
+	return _dash_left > 0.0
+
+func _fire_ball() -> void:
+	var ball := SmokeBall.new()
+	ball.direction = _aim_dir
+	ball.position = chest_position()
+	get_parent().add_child(ball)
+
+## Mouse: hacia el cursor. Teclado/joystick: hacia donde te movés (o mirás), con ayuda si hay un poli cerca de esa línea.
+func _aim_direction(move_dir: Vector3) -> Vector3:
+	var with_mouse := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+	if with_mouse and camera:
+		var m := get_viewport().get_mouse_position()
+		var hit: Variant = Plane(Vector3.UP, chest_position().y).intersects_ray(
+			camera.project_ray_origin(m), camera.project_ray_normal(m))
+		if hit != null:
+			var cursor: Vector3 = hit - chest_position()
+			cursor.y = 0.0
+			if cursor.length() > 0.3:
+				return cursor.normalized()
+	var facing := move_dir.normalized() if move_dir.length() > 0.1 else visual.global_transform.basis.z
+	var best := facing
+	var best_d := 15.0
+	for c in get_tree().get_nodes_in_group("cops"):
+		var to: Vector3 = (c as Node3D).global_position - global_position
+		to.y = 0.0
+		if to.length() > 0.1 and to.length() < best_d and facing.angle_to(to) < deg_to_rad(30.0):
+			best_d = to.length()
+			best = to.normalized()
+	return Vector3(best.x, 0, best.z).normalized()
+
+## Lógica pura del aguante (testeable). Devuelve {stamina, tired, sprinting}.
+static func step_stamina(value: float, is_tired: bool, wants_sprint: bool, delta: float, s: CharacterStats, regen_mult: float = 1.0) -> Dictionary:
+	var sprint := wants_sprint and not is_tired and value > 0.0
+	if sprint:
+		value = maxf(value - s.stamina_drain * delta, 0.0)
+		if value <= 0.0:
+			is_tired = true
+			sprint = false
+	else:
+		value = minf(value + s.stamina_regen * regen_mult * delta * (0.6 if is_tired else 1.0), s.max_stamina)
+		if is_tired and value >= s.max_stamina * s.recover_ratio:
+			is_tired = false
+	return {"stamina": value, "tired": is_tired, "sprinting": sprint}
+
+func _update_animation(speed: float, delta: float) -> void:
+	if _anim == null:
+		return
+	var name: StringName
+	if speed < 0.25:
+		name = &"idle"
+	elif tired:
+		name = &"tired"
+	elif sprinting or _dash_left > 0.0:
+		name = &"sprint"
+	elif speed < stats.walk_speed * 1.25:
+		name = &"walk"
+	else:
+		name = &"run"
+		# corriendo perseguido: de vez en cuando mira para atrás
+		if chased:
+			_look_back_timer -= delta
+			if _look_back_timer <= -2.2:
+				_look_back_timer = randf_range(2.5, 5.0)
+			if _look_back_timer < 0.0:
+				name = &"look_back"
+	_play(name, 0.2)
+	if name == &"idle":
+		_anim.speed_scale = 1.0
+	else:
+		_anim.speed_scale = clampf(speed / ANIM_NOMINAL.get(String(name), 5.0), 0.5, 1.6)
+
+func _play(name: StringName, blend: float) -> void:
+	var full := StringName("char/" + name)
+	if not _anim.has_animation(full):
+		# no hay "idle" todavía: usamos el walk congelado
+		if name == &"idle" and _anim.has_animation(&"char/walk"):
+			if _current_anim != &"idle":
+				_anim.play(&"char/walk", blend)
+				_anim.seek(0.0, true)
+				_anim.pause()
+				_current_anim = &"idle"
+		return
+	if _current_anim == name and _anim.is_playing():
+		return
+	_current_anim = name
+	_anim.play(full, blend)

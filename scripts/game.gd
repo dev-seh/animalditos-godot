@@ -1,0 +1,148 @@
+## Orquesta una partida: un tema de ERROR 404 = un nivel.
+## Cuenta 4-3-2-1 al tempo → juntar cogollos (salen según el tema) → se abre la parada → bondi.
+## Si el tema termina antes de escapar: tiempo extra con toda la yuta encima.
+extends Node3D
+
+const PLAYER_SCENE := preload("res://scenes/player/player.tscn")
+const MENU_SCENE := "res://scenes/main_menu.tscn"
+
+@onready var level: LevelBuilder = $Level
+@onready var cam: FollowCamera = $FollowCamera
+@onready var spawner: CopSpawner = $CopSpawner
+@onready var hud: Hud = $Hud
+
+var config: LevelConfig
+var player: Player
+var escape: EscapePoint
+var director: CogolloDirector
+var _count_beat: int = -1   ## beat del tema en que arranca la cuenta
+
+func _enter_tree() -> void:
+	# antes del _ready del nivel: el barrio se arma con estos parámetros
+	config = LevelConfig.for_level(GameState.level_number)
+	var lvl := get_node("Level") as LevelBuilder
+	lvl.blocks_x = config.blocks
+	lvl.blocks_z = config.blocks
+	lvl.level_seed = config.level_seed
+	lvl.plaza_count = config.plaza_count
+
+func _ready() -> void:
+	get_tree().paused = false
+	GameState.reset_run()
+	GameState.heat_gain_scale = config.heat_gain_scale
+	Music.stop(0.4)
+	Music.set_muffled(false)
+	spawner.cops_per_heat = config.cops_per_heat
+	spawner.cars_per_heat = config.cars_per_heat
+	hud.retry_pressed.connect(_retry)
+	hud.next_pressed.connect(_next)
+	hud.menu_pressed.connect(_menu)
+	GameState.player_caught.connect(_on_caught)
+	GameState.player_escaped.connect(_on_escaped)
+	Music.beat.connect(_on_beat)
+	Music.song_finished.connect(_on_song_finished)
+	level.built.connect(_on_level_built, CONNECT_ONE_SHOT)
+
+func _on_level_built() -> void:
+	player = PLAYER_SCENE.instantiate()
+	player.position = level.player_start
+	player.camera = cam.camera
+	add_child(player)
+	cam.target = player
+	cam.global_position = player.global_position
+	player.rhythm_hit.connect(func(hit, _e): cam.add_trauma(0.12 if hit != Music.Hit.MISS else 0.22))
+
+	director = CogolloDirector.new()
+	add_child(director)
+	director.collected.connect(func(_n, _t, _c):
+		Music.sfx(&"pickup")
+		cam.add_trauma(0.18))
+	director.all_collected.connect(_open_escape, CONNECT_DEFERRED)  # no crear Areas dentro de un callback de física
+
+	# esperar a que el mapa de navegación se sincronice antes de soltar a los polis
+	for i in 3:
+		await get_tree().physics_frame
+	hud.bind(player, director, config)
+	Music.play_track(config.track)
+	if GameState.skip_intro:
+		_start()
+	else:
+		hud.show_intro(config)
+
+func _on_beat(n: int) -> void:
+	GameState.on_beat(n)
+	if GameState.started or player == null:
+		return
+	# cuenta 4-3-2-1 con los primeros beats del tema, y "¡YA!" en el siguiente
+	if _count_beat < 0:
+		_count_beat = n
+	var k := n - _count_beat
+	if k < LevelConfig.INTRO_BEATS:
+		hud.countdown(LevelConfig.INTRO_BEATS - k)
+		Music.sfx(&"tick")
+	else:
+		hud.countdown(0)
+		Music.sfx(&"go")
+		_start()
+
+func _start() -> void:
+	GameState.started = true
+	spawner.start(level, player)
+	director.start(config, level, player)
+
+func _open_escape() -> void:
+	# la parada más lejana del jugador: el último tramo es una corrida
+	var best: Transform3D = level.escape_candidates[0]
+	var best_d := -1.0
+	for xf in level.escape_candidates:
+		var d: float = xf.origin.distance_to(player.global_position)
+		if d > best_d:
+			best_d = d
+			best = xf
+	escape = EscapePoint.new()
+	escape.setup(level)
+	escape.transform = best
+	add_child(escape)
+	hud.set_escape(escape)
+	hud.toast("¡TENÉS TODO! Corré a la PARADA", UiTheme.ACCENT, 3.0)
+	Music.sfx(&"open")
+
+func _on_song_finished() -> void:
+	if GameState.game_over or not GameState.started:
+		return
+	GameState.overtime = true
+	Music.loop = true
+	Music.play_track(config.track, 0.0, true)
+	hud.toast("¡SE TERMINÓ EL TEMA! Te busca toda la yuta", UiTheme.RED, 3.0)
+	cam.add_trauma(0.5)
+
+func _on_caught(reason: String) -> void:
+	Music.set_muffled(true)
+	Music.sfx(&"caught")
+	cam.add_trauma(0.8)
+	var new_medals := Progress.record_result(config.number, false, GameState.run_time, false, GameState.best_combo)
+	await get_tree().create_timer(0.9).timeout
+	hud.show_results(false, reason, new_medals, _has_next())
+
+func _on_escaped() -> void:
+	Music.sfx(&"bus")
+	var new_medals := Progress.record_result(config.number, true, GameState.run_time, not GameState.overtime, GameState.best_combo)
+	await get_tree().create_timer(2.4).timeout  # que se vea llegar el bondi
+	hud.show_results(true, "", new_medals, _has_next())
+
+func _has_next() -> bool:
+	return config.number < LevelConfig.count() and Progress.is_unlocked(config.number + 1)
+
+func _retry() -> void:
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+func _next() -> void:
+	GameState.level_number = config.number + 1
+	_retry()
+
+func _menu(screen: StringName) -> void:
+	get_tree().paused = false
+	Music.set_muffled(false)
+	GameState.menu_screen = screen
+	get_tree().change_scene_to_file(MENU_SCENE)

@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="CharacterStats" load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/character_stats.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/characters/briz/briz_model.tscn" id="2"]
+[ext_resource type="AnimationLibrary" path="res://assets/characters/briz/anims.res" id="3"]
+[ext_resource type="ArrayMesh" path="res://assets/characters/briz/briz_weapon.res" id="4"]
+
+[resource]
+script = ExtResource("1")
+id = &"briz"
+display_name = "Briz"
+blurb = "Pulmón de maratonista.
+Sprint más lento, pero aguanta mucho más."
+model_scene = ExtResource("2")
+anim_library = ExtResource("3")
+weapon_mesh = ExtResource("4")
+mouth_offset = Vector3(0, 0.17, 0.82)
+weapon_scale = 0.887
+model_scale = 0.2565
+walk_speed = 2.5
+run_speed = 5.5
+sprint_speed = 8.2
+tired_speed = 3.6
+max_stamina = 140.0
+stamina_drain = 22.0
+stamina_regen = 20.0

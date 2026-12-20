@@ -1,0 +1,137 @@
+## Cogollo para juntar: brilla, gira y late con el beat del tema. Lo agarrás pasando por encima.
+class_name Cogollo
+extends Area3D
+
+signal collected(c: Cogollo)
+
+const GREEN := Color(0.45, 1.0, 0.35)
+
+var taken: bool = false
+var _bud: Node3D
+var _ring: MeshInstance3D
+var _pop: Tween
+var _t: float = 0.0
+
+func _ready() -> void:
+	add_to_group("cogollos")
+	collision_layer = 0
+	collision_mask = 2  # jugador
+	monitorable = false
+	var cs := CollisionShape3D.new()
+	var sh := CylinderShape3D.new()
+	sh.radius = 1.4
+	sh.height = 3.0
+	cs.shape = sh
+	cs.position.y = 1.5
+	add_child(cs)
+	_build_visual()
+	body_entered.connect(_on_body_entered)
+	Music.beat.connect(_on_beat)
+	# aparece con un "pop"
+	_bud.scale = Vector3.ONE * 0.01
+	var tw := create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_bud, "scale", Vector3.ONE, 0.45)
+
+func _build_visual() -> void:
+	_bud = Node3D.new()
+	_bud.position.y = 1.3
+	add_child(_bud)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.3, 0.75, 0.25)
+	mat.emission_enabled = true
+	mat.emission = GREEN
+	mat.emission_energy_multiplier = 1.2
+	mat.roughness = 0.6
+	var hair := StandardMaterial3D.new()
+	hair.albedo_color = Color(0.95, 0.6, 0.25)
+	hair.emission_enabled = true
+	hair.emission = Color(1.0, 0.55, 0.2)
+	hair.emission_energy_multiplier = 0.8
+	# cuerpo: conos superpuestos (forma de cogollo) + "pelitos" naranjas
+	for i in 4:
+		var mi := MeshInstance3D.new()
+		var cone := CylinderMesh.new()
+		cone.top_radius = 0.0
+		cone.bottom_radius = 0.42 - i * 0.07
+		cone.height = 0.7
+		cone.radial_segments = 7
+		mi.mesh = cone
+		mi.material_override = mat
+		mi.position = Vector3(0, i * 0.28, 0)
+		mi.rotation.y = i * 0.9
+		_bud.add_child(mi)
+	for i in 6:
+		var h := MeshInstance3D.new()
+		var s := SphereMesh.new()
+		s.radius = 0.06
+		s.height = 0.12
+		h.mesh = s
+		h.material_override = hair
+		var a := i * TAU / 6.0
+		h.position = Vector3(cos(a) * 0.28, 0.2 + (i % 3) * 0.25, sin(a) * 0.28)
+		_bud.add_child(h)
+	var light := OmniLight3D.new()
+	light.light_color = GREEN
+	light.light_energy = 1.6
+	light.omni_range = 5.0
+	light.position.y = 1.5
+	add_child(light)
+	# aro en el piso que late con el beat
+	_ring = MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 1.1
+	torus.outer_radius = 1.3
+	_ring.mesh = torus
+	var rm := StandardMaterial3D.new()
+	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rm.albedo_color = Color(GREEN, 0.55)
+	_ring.material_override = rm
+	_ring.position.y = 0.12
+	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_ring)
+	# haz de luz para verlo de lejos
+	var beam := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.25
+	cyl.bottom_radius = 0.25
+	cyl.height = 14.0
+	beam.mesh = cyl
+	var bm := StandardMaterial3D.new()
+	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bm.albedo_color = Color(GREEN, 0.18)
+	beam.material_override = bm
+	beam.position.y = 7.0
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(beam)
+
+func _process(delta: float) -> void:
+	if taken:
+		return
+	_t += delta
+	_bud.rotation.y += delta * 1.5
+	_bud.position.y = 1.3 + sin(_t * 2.0) * 0.12
+	var ph := Music.beat_phase() if Music.is_playing() else 0.5
+	var s := 1.0 + 0.35 * exp(-ph * 6.0)
+	_ring.scale = Vector3(s, 1.0, s)
+
+func _on_beat(n: int) -> void:
+	if taken or not bool(Progress.settings.beat_pulse):
+		return
+	if _pop: _pop.kill()
+	_bud.scale = Vector3(1.18, 0.85, 1.18) if n % 2 == 0 else Vector3(1.08, 0.94, 1.08)
+	_pop = create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_pop.tween_property(_bud, "scale", Vector3.ONE, 0.22)
+
+func _on_body_entered(b: Node3D) -> void:
+	if taken or not (b is Player) or GameState.game_over:
+		return
+	taken = true
+	collected.emit(self)
+	if _pop: _pop.kill()
+	var tw := create_tween().set_parallel(true).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(_bud, "position:y", 3.0, 0.3)
+	tw.tween_property(_bud, "scale", Vector3.ONE * 0.01, 0.3)
+	tw.tween_property(_ring, "scale", Vector3(3, 1, 3), 0.3)
+	tw.chain().tween_callback(queue_free)
