@@ -38,7 +38,7 @@ func _ready() -> void:
 	for i in 9:
 		GameState.register_rhythm(Music.Hit.PERFECT, 100 + i)
 	player.beat_step(Music.Hit.PERFECT, 0.0, 999)
-	game.director.collected.emit(3, game.config.cogollos, null)
+	game.director.collected.emit(3, game.config.cogollos, null, Music.Hit.MISS)
 	await _wait(10)
 	await _shot(out + "/ui_%s_5_hud.png" % tag)
 	game.hud.set_paused(true)

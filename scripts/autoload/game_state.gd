@@ -33,6 +33,7 @@ var best_combo: int = 0
 var flow: bool = false
 var run_time: float = 0.0
 var skip_intro: bool = false ## tests: sin cuenta regresiva
+var invulnerable: bool = false ## tools/bench: los polis no te agarran
 var menu_screen: StringName = &"title"  ## a qué pantalla vuelve el menú
 var gamepad: bool = false    ## último dispositivo usado (para mostrar los controles correctos)
 var recent_errors: Array[float] = []    ## seg de error de los últimos pasitos (para calibrar)
@@ -152,7 +153,7 @@ func report_seen(pos: Vector3) -> void:
 	_seen_this_frame = true
 
 func catch_player(reason: String = "Te agarraron") -> void:
-	if game_over: return
+	if game_over or invulnerable: return
 	game_over = true
 	player_caught.emit(reason)
 
