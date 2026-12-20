@@ -25,7 +25,11 @@ func _run() -> void:
 	_test_heat()
 	_test_vision_cone()
 	_test_cop_fsm()
+	_test_beat_world()
+	_test_level_data()
+	await _test_twist_units()
 	await _test_game_smoke()
+	await _test_every_level_boots()
 	print("\n%d OK, %d FALLAS" % [_passes, _failures])
 	get_tree().quit(1 if _failures > 0 else 0)
 
@@ -47,7 +51,8 @@ func _test_scripts_compile() -> void:
 			"res://scripts/level/hide_zone.gd", "res://scripts/ui/hud.gd", "res://scripts/ui/main_menu.gd",
 			"res://scripts/level/level_config.gd", "res://scripts/level/cogollo.gd", "res://scripts/level/cogollo_director.gd",
 			"res://scripts/ui/ui_theme.gd", "res://scripts/ui/options_panel.gd", "res://scripts/ui/beat_indicator.gd",
-			"res://scripts/ui/objective_markers.gd", "res://scripts/autoload/music.gd", "res://scripts/autoload/progress.gd"]:
+			"res://scripts/ui/objective_markers.gd", "res://scripts/autoload/music.gd", "res://scripts/autoload/progress.gd",
+			"res://scripts/combat/smoke_ball.gd", "res://scripts/combat/smoke_cloud.gd"]:
 		var s: GDScript = load(p)
 		check(s != null and s.can_instantiate(), "compila " + p.get_file())
 
@@ -75,7 +80,7 @@ func _test_tracks_and_schedule() -> void:
 	check(all_ok, "cada tema tiene su .ogg importado")
 	check(timing_ok, "calendarios ordenados, el último cogollo sale al %d%% del tema" % roundi(LevelConfig.OPEN_AT * 100))
 	var first := LevelConfig.for_level(1)
-	var last := LevelConfig.for_level(19)
+	var last := LevelConfig.for_level(18)  # el 19 (epílogo) no tiene polis
 	check(last.cops_per_heat[0] > first.cops_per_heat[0] and last.blocks >= first.blocks, "la dificultad sube con los temas")
 	check(LevelConfig.cogollo_count(96.0) == 7 and LevelConfig.cogollo_count(296.0) == 20, "más cogollos en temas más largos")
 
@@ -203,6 +208,114 @@ func _test_cop_fsm() -> void:
 	check(cop.state == Cop.State.PATROL, "Búsqueda -> Patrulla al rendirse")
 	cop.free()
 
+func _test_beat_world() -> void:
+	print("[el mundo late]")
+	check(is_equal_approx(Music.pulse(0.0), 1.0) and Music.pulse(0.9) < 0.01 and Music.pulse(1.0) == 1.0, "el pulso pega en el beat y se apaga antes del siguiente")
+	var sum := 0.0
+	for i in 1000:
+		sum += Cop.beat_speed_mult(i / 1000.0)
+	check(absf(sum / 1000.0 - 1.0) < 0.03, "los polis avanzan a golpes pero en promedio van a su velocidad (%.3f)" % (sum / 1000.0))
+	check(Cop.beat_speed_mult(0.0) > 1.5 and Cop.beat_speed_mult(0.8) < 0.85, "arrancan fuerte en el beat y aflojan antes del siguiente")
+	var holder := Node3D.new()
+	add_child(holder)
+	var radii := []
+	for on_beat in [false, true]:
+		var ball := SmokeBall.new()
+		ball.on_beat = on_beat
+		holder.add_child(ball)
+		ball._burst(Vector3.ZERO)
+		var cloud: SmokeCloud = holder.get_child(holder.get_child_count() - 1)
+		radii.append([cloud.radius, cloud.stun_time])
+	check(radii[1][0] > radii[0][0] and radii[1][1] > radii[0][1], "la bola en el beat deja una nube más grande que ahoga más (%s)" % [radii])
+	holder.queue_free()
+
+func _test_level_data() -> void:
+	print("[capítulos y giros]")
+	var ok_data := true
+	var ok_twist := true
+	for n in range(1, LevelConfig.count() + 1):
+		var c := LevelConfig.for_level(n)
+		if c.data.is_empty() or c.intro_lines.is_empty() or c.outro_lines.is_empty() or c.goal_text().contains("{n}"):
+			ok_data = false
+			printerr("    tema %d sin datos de capítulo" % n)
+		var path := LevelTwist.DIR + String(c.twist) + ".gd"
+		var sc: GDScript = load(path) if ResourceLoader.exists(path) else null
+		if sc == null or not sc.can_instantiate():
+			ok_twist = false
+			printerr("    tema %d: no carga el giro %s" % [n, c.twist])
+	check(ok_data, "los 19 temas tienen objetivo, intro y cierre en data/levels.json")
+	check(ok_twist, "y cada uno tiene su giro (scripts/level/twists/) que compila")
+	var piu := LevelConfig.for_level(10)
+	check(piu.no_cops and piu.cops_per_heat.max() == 0 and piu.cars_per_heat.max() == 0, "Piú Avanti no tiene polis")
+	check(LevelConfig.for_level(16).blocks == 6, "1MG es un barrio gigante")
+	var g := LevelConfig.for_level(3)
+	var st := g.spawn_times
+	check(g.cluster == 3 and st[0] == st[1] and st[1] == st[2] and st[3] > st[2], "en Galletita Tropicana los cogollos salen de a tres")
+	check(LevelConfig.for_level(9).start_heat > 0.0 and LevelConfig.for_level(9).cops_per_heat[0] > LevelConfig.for_level(8).cops_per_heat[0], "Gloria arranca con bardo y más yuta")
+
+func _test_twist_units() -> void:
+	print("[giros: piezas]")
+	# jefe: el humo común casi no lo frena; en el beat le saca vida hasta dormirlo
+	var boss: Cop = load("res://scenes/cops/cop.tscn").instantiate()
+	add_child(boss)
+	boss.set_physics_process(false)
+	boss.make_boss("TEST", 2, 1.5, 1.1)
+	boss.stun(3.0, false)
+	check(boss.boss_hp == 2 and boss._stun_left < 1.0, "al jefe el humo fuera de tempo no le hace daño y lo frena poco")
+	boss.stun(3.0, true)
+	check(boss.boss_hp == 1 and not boss.asleep, "el humo en el beat le saca una vida")
+	var flags := {"down": false}
+	boss.defeated.connect(func(_c): flags.down = true)
+	boss.stun(3.0, true)
+	check(boss.asleep and flags.down and not boss.is_in_group("cops"), "sin vidas se duerme y deja de contar como poli")
+	boss.queue_free()
+	# velón: con mucha luz te ven de más lejos
+	var vela: GDScript = load(LevelTwist.DIR + "vela.gd")
+	check(vela.vision_for(1.0) > 1.0 and vela.vision_for(0.0) < 0.6, "el velón prendido te delata, apagado te esconde")
+	# entregas: las cartas cuentan recién al entregarlas
+	var d := CogolloDirector.new()
+	d.config = LevelConfig.for_level(5)
+	d.requires_delivery = true
+	add_child(d)
+	d.carried = 3
+	var got := d.deliver()
+	check(got == 3 and d.count == 3 and d.carried == 0, "las cartas cuentan recién cuando se entregan")
+	d.queue_free()
+	# cogollo que se seca
+	var cog := Cogollo.new()
+	cog.dry_beats = 2
+	add_child(cog)
+	var dried := {"v": false}
+	cog.dried.connect(func(_c): dried.v = true)
+	cog._on_beat(0)
+	check(not dried.v and cog.freshness() < 1.0, "el cogollo se va secando con los beats")
+	cog._on_beat(1)
+	check(dried.v and cog.taken, "y se seca del todo")
+	await get_tree().process_frame
+
+## Cada uno de los 19 temas arranca con su giro sin errores.
+func _test_every_level_boots() -> void:
+	print("[los 19 capítulos arrancan]")
+	var bad := []
+	for n in range(1, LevelConfig.count() + 1):
+		gs.level_number = n
+		var game: Node = load("res://scenes/game.tscn").instantiate()
+		get_tree().root.add_child(game)
+		var t0 := Time.get_ticks_msec()
+		while (game.twist == null or not gs.started) and Time.get_ticks_msec() - t0 < 60000:
+			await get_tree().process_frame
+		for i in 20:
+			await get_tree().physics_frame
+		var want := String(game.config.twist)
+		if game.twist == null or game.twist.name != "Twist_" + want or not gs.started or gs.game_over:
+			bad.append(n)
+		elif game.config.no_cops and get_tree().get_nodes_in_group("cops").size() > 0:
+			bad.append(n)
+		game.queue_free()
+		await get_tree().process_frame
+		await get_tree().process_frame
+	check(bad.is_empty(), "todos los temas arrancan con su giro (fallan: %s)" % [bad])
+
 func _test_game_smoke() -> void:
 	print("[partida]")
 	gs.selected = &"briz"
@@ -322,7 +435,8 @@ func _test_game_smoke() -> void:
 	target.global_position = player.global_position + Vector3(8, 0, 0)
 	await _hold(&"shoot", 2)
 	check(get_tree().get_nodes_in_group("smoke_balls").size() == 1, "click izquierdo tira una bola")
-	check(is_equal_approx(player.power, player.stats.max_power - player.stats.ball_cost), "y gasta poder")
+	var spent := player.stats.max_power - player.power  # en el beat cuesta la mitad (depende de cuándo cayó el click)
+	check(is_equal_approx(spent, player.stats.ball_cost) or is_equal_approx(spent, player.stats.ball_cost * Player.ON_BEAT_BALL_COST), "y gasta poder (%.1f)" % spent)
 	for i in 60:
 		await get_tree().physics_frame
 		if target.state == Cop.State.STUNNED:
@@ -336,7 +450,7 @@ func _test_game_smoke() -> void:
 	for i in 20:
 		await get_tree().physics_frame
 	check(not gs.game_over and target.state == Cop.State.STUNNED, "ahogado no persigue")
-	for i in 200:
+	for i in 400:  # la nube en el beat ahoga 1.5× más
 		await get_tree().physics_frame
 		if target.state != Cop.State.STUNNED:
 			break
@@ -374,6 +488,9 @@ func _test_game_smoke() -> void:
 	player.global_position = Vector3(cloud.global_position.x, before.y, cloud.global_position.z)  # parado en el piso, bajo la nube
 	await get_tree().physics_frame
 	check(not player.is_hidden(), "sprintando adentro del humo no estás escondido")
+	player._rhythm_left = 1.0
+	check(player.is_hidden(), "pero sprintando al ritmo (pasitos en el beat) sí")
+	player._rhythm_left = 0.0
 	Input.action_release(&"sprint")
 	Input.action_release(&"move_down")
 	player.global_position = before

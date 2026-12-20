@@ -1,6 +1,7 @@
 ## Orquesta una partida: un tema de ERROR 404 = un nivel.
 ## Cuenta 4-3-2-1 al tempo → juntar cogollos (salen según el tema) → se abre la parada → bondi.
 ## Si el tema termina antes de escapar: tiempo extra con toda la yuta encima.
+## Cada tema suma su GIRO (data/levels.json → scripts/level/twists/<id>.gd) y su escena (día, noche...).
 extends Node3D
 
 const PLAYER_SCENE := preload("res://scenes/player/player.tscn")
@@ -15,6 +16,7 @@ var config: LevelConfig
 var player: Player
 var escape: EscapePoint
 var director: CogolloDirector
+var twist: LevelTwist
 var _count_beat: int = -1   ## beat del tema en que arranca la cuenta
 
 func _enter_tree() -> void:
@@ -32,6 +34,8 @@ func _ready() -> void:
 	GameState.heat_gain_scale = config.heat_gain_scale
 	Music.stop(0.4)
 	Music.set_muffled(false)
+	Music.set_flow(false, 0.0)
+	GameState.flow_changed.connect(_on_flow)  # método propio: se desconecta solo al recargar la escena
 	spawner.cops_per_heat = config.cops_per_heat
 	spawner.cars_per_heat = config.cars_per_heat
 	hud.retry_pressed.connect(_retry)
@@ -59,10 +63,14 @@ func _on_level_built() -> void:
 
 	director = CogolloDirector.new()
 	add_child(director)
-	director.collected.connect(func(_n, _t, _c):
-		Music.sfx(&"pickup")
-		cam.add_trauma(0.18))
+	director.collected.connect(func(_n, _t, _c, hit):
+		Music.sfx(&"pickup", 1.12 if hit != Music.Hit.MISS else 1.0)
+		cam.add_trauma(0.28 if hit != Music.Hit.MISS else 0.18))
 	director.all_collected.connect(_open_escape, CONNECT_DEFERRED)  # no crear Areas dentro de un callback de física
+	apply_scene(config.scene)
+	twist = LevelTwist.create(config.twist)
+	add_child(twist)
+	twist.setup(self, config, level, player, director, spawner, hud, cam)
 
 	# esperar a que el mapa de navegación se sincronice antes de soltar a los polis
 	for i in 3:
@@ -92,10 +100,15 @@ func _on_beat(n: int) -> void:
 
 func _start() -> void:
 	GameState.started = true
+	if config.start_heat > 0.0:
+		GameState.heat_meter = config.start_heat
 	spawner.start(level, player)
 	director.start(config, level, player)
+	twist.on_start()
 
 func _open_escape() -> void:
+	if twist.open_escape():
+		return
 	# la parada más lejana del jugador: el último tramo es una corrida
 	var best: Transform3D = level.escape_candidates[0]
 	var best_d := -1.0
@@ -112,17 +125,21 @@ func _open_escape() -> void:
 	hud.toast("¡TENÉS TODO! Corré a la PARADA", UiTheme.ACCENT, 3.0)
 	Music.sfx(&"open")
 
+func _on_flow(on: bool) -> void:
+	Music.set_flow(on)
+
 func _on_song_finished() -> void:
 	if GameState.game_over or not GameState.started:
 		return
 	GameState.overtime = true
 	Music.loop = true
 	Music.play_track(config.track, 0.0, true)
-	hud.toast("¡SE TERMINÓ EL TEMA! Te busca toda la yuta", UiTheme.RED, 3.0)
+	hud.toast(twist.overtime_text(), UiTheme.RED, 3.0)
 	cam.add_trauma(0.5)
 
 func _on_caught(reason: String) -> void:
 	Music.set_muffled(true)
+	Music.set_flow(false)
 	Music.sfx(&"caught")
 	cam.add_trauma(0.8)
 	var new_medals := Progress.record_result(config.number, false, GameState.run_time, false, GameState.best_combo)
@@ -133,7 +150,44 @@ func _on_escaped() -> void:
 	Music.sfx(&"bus")
 	var new_medals := Progress.record_result(config.number, true, GameState.run_time, not GameState.overtime, GameState.best_combo)
 	await get_tree().create_timer(2.4).timeout  # que se vea llegar el bondi
+	hud.outro = twist.outro_lines()
 	hud.show_results(true, "", new_medals, _has_next())
+
+## Ambiente del tema: day | dusk | night | psico. Copia el Environment para no tocar el de la escena.
+func apply_scene(id: StringName) -> void:
+	var we := $WorldEnvironment as WorldEnvironment
+	var env := we.environment.duplicate(true) as Environment
+	we.environment = env
+	var sky := env.sky.sky_material as ProceduralSkyMaterial
+	var sun := $Sun as DirectionalLight3D
+	match id:
+		&"dusk":
+			sun.light_color = Color(1.0, 0.68, 0.45)
+			sun.light_energy = 0.8
+			sky.sky_top_color = Color(0.3, 0.25, 0.5)
+			sky.sky_horizon_color = Color(1.0, 0.55, 0.35)
+			env.ambient_light_energy = 0.45
+			env.fog_light_color = Color(0.9, 0.55, 0.45)
+			level.lamp_energy_mult = 1.4
+		&"night":
+			sun.light_color = Color(0.55, 0.65, 1.0)
+			sun.light_energy = 0.3
+			sky.sky_top_color = Color(0.02, 0.03, 0.09)
+			sky.sky_horizon_color = Color(0.08, 0.08, 0.18)
+			sky.ground_horizon_color = Color(0.06, 0.06, 0.12)
+			# el cielo de noche casi no da luz: ambiente azulado propio para que se lea el barrio
+			env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+			env.ambient_light_color = Color(0.32, 0.38, 0.62)
+			env.ambient_light_energy = 0.75
+			env.fog_light_color = Color(0.08, 0.08, 0.16)
+			level.lamp_energy_mult = 2.6
+		&"psico":
+			sun.light_color = Color(1.0, 0.75, 1.0)
+			sky.sky_top_color = Color(0.45, 0.15, 0.7)
+			sky.sky_horizon_color = Color(0.2, 0.9, 0.7)
+			env.adjustment_enabled = true
+			env.adjustment_saturation = 1.6
+			level.lamp_energy_mult = 1.6
 
 func _has_next() -> bool:
 	return config.number < LevelConfig.count() and Progress.is_unlocked(config.number + 1)
@@ -149,5 +203,6 @@ func _next() -> void:
 func _menu(screen: StringName) -> void:
 	get_tree().paused = false
 	Music.set_muffled(false)
+	Music.set_flow(false, 0.0)
 	GameState.menu_screen = screen
 	get_tree().change_scene_to_file(MENU_SCENE)

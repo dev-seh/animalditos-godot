@@ -3,6 +3,12 @@ class_name Cogollo
 extends Area3D
 
 signal collected(c: Cogollo)
+signal dried(c: Cogollo)
+
+const DRY := Color(0.55, 0.38, 0.18)
+var dry_beats: int = 0   ## > 0: se seca después de esa cantidad de beats (tema "La Cosa Verde Seca")
+var _beats_alive: int = 0
+var _mat: StandardMaterial3D
 
 const GREEN := Color(0.45, 1.0, 0.35)
 
@@ -42,6 +48,7 @@ func _build_visual() -> void:
 	mat.emission = GREEN
 	mat.emission_energy_multiplier = 1.2
 	mat.roughness = 0.6
+	_mat = mat
 	var hair := StandardMaterial3D.new()
 	hair.albedo_color = Color(0.95, 0.6, 0.25)
 	hair.emission_enabled = true
@@ -117,12 +124,34 @@ func _process(delta: float) -> void:
 	_ring.scale = Vector3(s, 1.0, s)
 
 func _on_beat(n: int) -> void:
-	if taken or not bool(Progress.settings.beat_pulse):
+	if taken:
+		return
+	if dry_beats > 0:
+		_beats_alive += 1
+		var k := clampf(float(_beats_alive) / dry_beats, 0.0, 1.0)
+		_mat.albedo_color = Color(0.3, 0.75, 0.25).lerp(DRY, k)
+		_mat.emission = GREEN.lerp(DRY, k)
+		if _beats_alive >= dry_beats:
+			_dry_out()
+			return
+	if not bool(Progress.settings.beat_pulse):
 		return
 	if _pop: _pop.kill()
 	_bud.scale = Vector3(1.18, 0.85, 1.18) if n % 2 == 0 else Vector3(1.08, 0.94, 1.08)
 	_pop = create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_pop.tween_property(_bud, "scale", Vector3.ONE, 0.22)
+
+## Cuánto le falta para secarse (1 = fresco, 0 = seco). Sin secado, siempre 1.
+func freshness() -> float:
+	return 1.0 if dry_beats <= 0 else clampf(1.0 - float(_beats_alive) / dry_beats, 0.0, 1.0)
+
+func _dry_out() -> void:
+	taken = true
+	dried.emit(self)
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(_bud, "scale", Vector3(1.2, 0.05, 1.2), 0.5)
+	tw.tween_property(_ring, "scale", Vector3(0.01, 1, 0.01), 0.5)
+	tw.chain().tween_callback(queue_free)
 
 func _on_body_entered(b: Node3D) -> void:
 	if taken or not (b is Player) or GameState.game_over:

@@ -28,6 +28,9 @@ var _b: AudioStreamPlayer
 var _cur: AudioStreamPlayer
 var _last_beat: int = -1
 var _lowpass: AudioEffectLowPassFilter
+var _flow_eq: AudioEffectEQ6     ## FLOW "abre" el tema: graves y brillo un poco arriba
+var _flow_amount: float = 0.0
+var _flow_tw: Tween
 var _sfx := {}
 var _sfx_players: Array[AudioStreamPlayer] = []
 var _sfx_next := 0
@@ -66,6 +69,8 @@ func _setup_buses() -> void:
 	_lowpass.cutoff_hz = 900.0
 	AudioServer.add_bus_effect(music, _lowpass)
 	AudioServer.set_bus_effect_enabled(music, AudioServer.get_bus_effect_count(music) - 1, false)
+	_flow_eq = AudioEffectEQ6.new()
+	AudioServer.add_bus_effect(music, _flow_eq)
 	# limitador de seguridad en Master (los masters ya vienen a -1 dBTP; los SFX suman encima)
 	var lim := AudioEffectHardLimiter.new()
 	lim.ceiling_db = -1.0
@@ -125,6 +130,20 @@ func set_muffled(on: bool) -> void:
 		if AudioServer.get_bus_effect(music, i) == _lowpass:
 			AudioServer.set_bus_effect_enabled(music, i, on)
 
+## FLOW suma a la mezcla (graves + brillo): premio, nunca castigo; sin FLOW el tema suena normal.
+func set_flow(on: bool, secs: float = 0.6) -> void:
+	if _flow_tw: _flow_tw.kill()
+	_flow_tw = create_tween()
+	_flow_tw.tween_method(_apply_flow, _flow_amount, 1.0 if on else 0.0, secs)
+
+func _apply_flow(k: float) -> void:
+	_flow_amount = k
+	if _flow_eq == null:
+		return
+	_flow_eq.set_band_gain_db(0, 3.5 * k)   # 32 Hz
+	_flow_eq.set_band_gain_db(1, 2.5 * k)   # 100 Hz
+	_flow_eq.set_band_gain_db(5, 3.0 * k)   # 10 kHz
+
 func is_playing() -> bool:
 	return _cur.playing
 
@@ -165,6 +184,15 @@ func beat_float() -> float:
 ## 0 justo en el beat, 1 justo antes del siguiente.
 func beat_phase() -> float:
 	return fposmod(beat_float(), 1.0)
+
+## Golpe del beat: 1 justo en el beat y decae rápido (0 si no suena nada). Lo usa el mundo para "latir".
+func beat_pulse(sharp: float = 6.0) -> float:
+	if not is_playing():
+		return 0.0
+	return pulse(beat_phase(), sharp)
+
+static func pulse(phase: float, sharp: float = 6.0) -> float:
+	return exp(-fposmod(phase, 1.0) * sharp)
 
 func time_to_next_beat() -> float:
 	return (1.0 - beat_phase()) * period

@@ -29,6 +29,14 @@ var _props_root: Node3D
 var _prop_cache := {}
 var _tile_cache := {}
 var _road_mat: StandardMaterial3D
+## Faroles que laten con el beat (fuera del NavigationRegion para no meterse en el horneado).
+const LAMP_HEIGHT := 5.3
+const LAMP_ENERGY := 1.2
+var _lamps: Node3D
+var _lamp_lights: Array[OmniLight3D] = []
+var _lamp_mat: StandardMaterial3D
+var lamp_positions: Array[Vector3] = []   ## pie de cada farol (global)
+var lamp_energy_mult: float = 1.0         ## la noche los sube
 
 @onready var nav: NavigationRegion3D = $Navigation
 
@@ -160,6 +168,7 @@ func _build_house_block(c: Vector3) -> void:
 		var lp: Vector3 = corner * (block_size * 0.5 - 0.8)
 		lp.y = SIDEWALK_Y
 		spawn_prop(block, "Lamppost", lp, 0.0, 0.55, 0.15)
+		_add_beat_lamp(c + lp)
 
 func _build_plaza(c: Vector3) -> void:
 	var block := Node3D.new()
@@ -308,6 +317,42 @@ func _get_prop(prop: String) -> Dictionary:
 	var node := src.duplicate()
 	_prop_cache[prop] = {"node": node, "xf": xf, "aabb": AABB(Vector3(-a.size.x * 0.5, 0, -a.size.z * 0.5), a.size)}
 	return _prop_cache[prop]
+
+func _add_beat_lamp(pos: Vector3) -> void:
+	if _lamps == null:
+		_lamps = Node3D.new()
+		_lamps.name = "BeatLamps"
+		add_child(_lamps)
+		_lamp_mat = StandardMaterial3D.new()
+		_lamp_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_lamp_mat.albedo_color = Color(1.0, 0.85, 0.55)
+	var glow := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.28
+	sphere.height = 0.56
+	glow.mesh = sphere
+	glow.material_override = _lamp_mat
+	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	glow.position = pos + Vector3(0, LAMP_HEIGHT, 0)
+	_lamps.add_child(glow)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.8, 0.5)
+	light.omni_range = 8.0
+	light.light_energy = LAMP_ENERGY
+	light.position = glow.position - Vector3(0, 0.3, 0)
+	_lamps.add_child(light)
+	_lamp_lights.append(light)
+	lamp_positions.append(pos)
+
+## Un solo _process para todos los faroles: suben de golpe en el beat y bajan hasta el siguiente.
+func _process(_delta: float) -> void:
+	if _lamp_lights.is_empty():
+		return
+	var k := Music.beat_pulse(5.0) if bool(Progress.settings.beat_pulse) else 0.0
+	var e := LAMP_ENERGY * lamp_energy_mult * (0.55 + 1.3 * k)
+	for l in _lamp_lights:
+		l.light_energy = e
+	_lamp_mat.albedo_color = Color(1.0, 0.85, 0.55).lerp(Color(1.0, 1.0, 0.9), k)
 
 func _exit_tree() -> void:
 	for info in _prop_cache.values():

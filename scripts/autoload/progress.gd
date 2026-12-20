@@ -23,6 +23,8 @@ var settings := {
 ## "levels": { "1": {"best_time": 123.4, "best_combo": 20, "medals": ["escape", ...], "plays": 3} }
 var levels := {}
 var last_level: int = 1
+## Decisiones de la historia (ej. "lado_a": "bien" | "mal", lo elige el tema 4).
+var story := {}
 ## Para tests / desarrollo: no escribir a disco.
 var persist: bool = true
 
@@ -77,6 +79,10 @@ func record_result(n: int, escaped: bool, time: float, in_time: bool, best_combo
 	save()
 	return earned
 
+func set_story(key: String, value: Variant) -> void:
+	story[key] = value
+	save()
+
 func set_setting(key: String, value: Variant) -> void:
 	settings[key] = value
 	apply_settings()
@@ -103,7 +109,7 @@ static func _set_bus(idx: int, slider01: float) -> void:
 # --- disco ------------------------------------------------------------------------
 
 func capture() -> Dictionary:
-	return {"version": SAVE_VERSION, "settings": settings, "levels": levels, "last_level": last_level}
+	return {"version": SAVE_VERSION, "settings": settings, "levels": levels, "last_level": last_level, "story": story}
 
 func apply(data: Dictionary) -> void:
 	var s: Dictionary = data.get("settings", {})
@@ -116,6 +122,7 @@ func apply(data: Dictionary) -> void:
 		d["plays"] = int(d.get("plays", 0))
 		d["best_combo"] = int(d.get("best_combo", 0))
 	last_level = int(data.get("last_level", 1))
+	story = data.get("story", {})
 
 func save() -> void:
 	if persist:

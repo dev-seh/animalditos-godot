@@ -4,8 +4,10 @@ class_name CogolloDirector
 extends Node3D
 
 signal spawned(c: Cogollo)
-signal collected(count: int, total: int, c: Cogollo)
+signal collected(count: int, total: int, c: Cogollo, hit: int)  ## hit = Music.Hit (en el beat = combo)
 signal all_collected
+signal carried_changed(carried: int)  ## modo entregas: cuántos llevás encima sin entregar
+signal dried(c: Cogollo)              ## modo seca: uno se marchitó (sale otro)
 
 @export var min_distance: float = 32.0   ## del jugador
 @export var spread_distance: float = 22.0 ## entre cogollos activos
@@ -15,6 +17,11 @@ var level: LevelBuilder
 var player: Player
 var count: int = 0
 var spawned_count: int = 0
+## Ajustes de los giros:
+var requires_delivery: bool = false  ## entregas: cuentan recién al entregarlos (deliver())
+var carried: int = 0
+var dry_beats: int = 0               ## seca: > 0 = beats que duran antes de secarse
+var _group_center: Vector3
 var _rng := RandomNumberGenerator.new()
 
 func start(p_config: LevelConfig, p_level: LevelBuilder, p_player: Player) -> void:
@@ -48,18 +55,59 @@ func _physics_process(_delta: float) -> void:
 
 func spawn_one() -> Cogollo:
 	var c := Cogollo.new()
-	c.position = _pick_position()
+	var cl := config.cluster if config else 1
+	if cl > 1 and spawned_count % cl != 0:
+		c.position = _pick_near(_group_center)
+	else:
+		c.position = _pick_position()
+		_group_center = c.position
+	c.dry_beats = dry_beats
 	c.collected.connect(_on_collected)
+	c.dried.connect(_on_dried)
 	add_child(c)
 	spawned_count += 1
 	spawned.emit(c)
 	return c
 
 func _on_collected(c: Cogollo) -> void:
+	var hit: int = player.on_pickup() if player else Music.Hit.MISS
+	if requires_delivery:
+		carried += 1
+		carried_changed.emit(carried)
+		return
 	count += 1
-	collected.emit(count, config.cogollos, c)
+	collected.emit(count, config.cogollos, c, hit)
 	if count >= config.cogollos:
 		all_collected.emit()
+
+## Entregas: lo que llevás encima pasa a contar. Devuelve cuántos se entregaron.
+func deliver() -> int:
+	var n := carried
+	carried = 0
+	carried_changed.emit(0)
+	for i in n:
+		count += 1
+		collected.emit(count, config.cogollos, null, Music.Hit.MISS)
+	if n > 0 and count >= config.cogollos:
+		all_collected.emit()
+	return n
+
+## Se secó sin que lo agarres: vuelve a la cola y sale otro (lejos) enseguida.
+func _on_dried(c: Cogollo) -> void:
+	spawned_count = maxi(spawned_count - 1, 0)
+	dried.emit(c)
+
+func _pick_near(center: Vector3) -> Vector3:
+	var map := level.get_world_3d().navigation_map
+	for attempt in 20:
+		var a := _rng.randf() * TAU
+		var p := center + Vector3(cos(a), 0, sin(a)) * _rng.randf_range(6.0, 10.0)
+		if NavigationServer3D.map_get_iteration_id(map) > 0:
+			p = NavigationServer3D.map_get_closest_point(map, p)
+			if p.y > LevelBuilder.SIDEWALK_Y + 0.6 or p.distance_to(center) < 4.0:
+				continue
+		return p
+	return center
 
 func _pick_position() -> Vector3:
 	var he := level.half_extent()

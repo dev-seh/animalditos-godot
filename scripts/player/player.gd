@@ -18,6 +18,7 @@ const RHYTHM_GRACE := 1.4       ## beats que dura el sprint gratis después de u
 const FLOW_SPEED_MULT := 1.08   ## en FLOW sprintás un poco más rápido
 const FLOW_REGEN_MULT := 2.0
 const ON_BEAT_BALL_COST := 0.5  ## la bola en el beat (o en FLOW) cuesta la mitad
+const ON_BEAT_PICKUP_STAMINA := 25.0  ## agarrar un cogollo en el beat devuelve aguante
 
 const GRAVITY := 20.0
 const TURN_SPEED := 12.0
@@ -39,6 +40,10 @@ var spraying: bool = false
 var power: float = 0.0  ## se carga fumando
 ## true mientras algún poli está en persecución (lo maneja el spawner/polis).
 var chased: bool = false
+## Ganchos para los giros de cada tema.
+var speed_mult: float = 1.0   ## × todas las velocidades (botín, zonas infectadas)
+var regen_mult: float = 1.0   ## × recuperación de aguante (maratón)
+var hop_on_beat: float = 0.0  ## > 0: cada pasito en el beat te hace rebotar (lowrider)
 
 var _model: Node3D
 var _anim: AnimationPlayer
@@ -103,9 +108,10 @@ func _attach_weapon() -> void:
 	skel.add_child(_weapon_pose)
 	_weapon_pose.setup(skel, mi, stats.mouth_offset)
 
-## ¿Está escondido? (en un arbusto/callejón y sin sprintar)
+## ¿Está escondido? (en un arbusto/callejón o en humo, y sin sprintar).
+## Sprintar al ritmo NO te delata: con pasitos en el beat cruzás los escondites sin que te vean.
 func is_hidden() -> bool:
-	if sprinting:
+	if sprinting and not in_rhythm():
 		return false
 	if hide_zones > 0:
 		return true
@@ -120,7 +126,7 @@ func chest_position() -> Vector3:
 func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= GRAVITY * delta
-	else:
+	elif velocity.y < 0.0:  # en el piso; si un rebote (lowrider) pidió subir, se respeta
 		velocity.y = 0.0
 
 	var input := Vector2.ZERO
@@ -135,7 +141,7 @@ func _physics_process(delta: float) -> void:
 	_rhythm_left = maxf(_rhythm_left - delta, 0.0)
 	var in_rhythm := _rhythm_left > 0.0
 	var wants_sprint := (Input.is_action_pressed(&"sprint") or in_rhythm) and amount > 0.1 and GameState.playing() and not smoking and _aim_time <= 0.0
-	var st := step_stamina(stamina, tired, wants_sprint, delta, stats, FLOW_REGEN_MULT if GameState.flow else 1.0, 0.0 if in_rhythm else 1.0)
+	var st := step_stamina(stamina, tired, wants_sprint, delta, stats, (FLOW_REGEN_MULT if GameState.flow else 1.0) * regen_mult, 0.0 if in_rhythm else 1.0)
 	stamina = st.stamina
 	tired = st.tired
 	sprinting = st.sprinting
@@ -160,7 +166,7 @@ func _physics_process(delta: float) -> void:
 		target_speed = stats.walk_speed
 	else:
 		target_speed = lerpf(stats.walk_speed, stats.run_speed, clampf((amount - 0.3) / 0.6, 0.0, 1.0))
-	var target_vel := dir.normalized() * target_speed * (1.0 if amount > 0.1 else 0.0)
+	var target_vel := dir.normalized() * target_speed * speed_mult * (1.0 if amount > 0.1 else 0.0)
 
 	var accel := stats.acceleration * (3.0 if _dash_left > 0.0 else 1.0)
 	var hv := Vector3(velocity.x, 0, velocity.z).move_toward(target_vel, accel * delta)
@@ -195,11 +201,15 @@ func _update_smoke(delta: float, move_dir: Vector3) -> void:
 		_spray_empty = power <= 0.0  # hay que soltar y volver a fumar
 		_aim_time = 0.2
 	elif wants_ball and _ball_cd <= 0.0 and power >= ball_cost():
-		var on_beat := Music.judge() != Music.Hit.MISS
+		var hit := Music.judge()
+		var on_beat := hit != Music.Hit.MISS
 		power -= ball_cost(on_beat)
 		_ball_cd = stats.ball_cooldown
 		_aim_time = 0.35
-		_fire_ball()
+		_fire_ball(on_beat)
+		if on_beat:  # el tiro en el beat suma al combo; fuera de tempo no resta nada
+			GameState.register_rhythm(hit, Music.nearest_beat(), Music.last_error)
+			rhythm_hit.emit(hit, Music.last_error)
 
 	smoking = can_act and _aim_time <= 0.0 and power < stats.max_power and Input.is_action_pressed(&"smoke")
 	if smoking:
@@ -241,6 +251,8 @@ func beat_step(hit: int, error: float, beat_index: int) -> void:
 	_rhythm_left = Music.period * RHYTHM_GRACE
 	_dash_dir = visual.global_transform.basis.z.normalized()
 	stamina = minf(stamina + DASH_STAMINA, stats.max_stamina)
+	if hop_on_beat > 0.0 and is_on_floor():
+		velocity.y = hop_on_beat * (1.0 if hit == Music.Hit.PERFECT else 0.8)
 	_puff_fx.restart()
 	_puff_fx.emitting = true
 	GameState.register_rhythm(hit, beat_index, error)
@@ -253,9 +265,19 @@ func in_rhythm() -> bool:
 func is_dashing() -> bool:
 	return _dash_left > 0.0
 
-func _fire_ball() -> void:
+## Agarró un cogollo: si fue en el beat, suma combo y devuelve aguante. Devuelve el Music.Hit.
+func on_pickup() -> int:
+	var hit := Music.judge()
+	if hit != Music.Hit.MISS:
+		stamina = minf(stamina + ON_BEAT_PICKUP_STAMINA, stats.max_stamina)
+		GameState.register_rhythm(hit, Music.nearest_beat(), Music.last_error)
+		rhythm_hit.emit(hit, Music.last_error)
+	return hit
+
+func _fire_ball(on_beat: bool = false) -> void:
 	var ball := SmokeBall.new()
 	ball.direction = _aim_dir
+	ball.on_beat = on_beat
 	ball.position = chest_position()
 	get_parent().add_child(ball)
 

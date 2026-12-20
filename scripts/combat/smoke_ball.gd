@@ -9,6 +9,9 @@ const HIT_MASK := 1 | 8  ## mundo + vehículos
 @export var hit_radius: float = 1.1
 
 var direction: Vector3 = Vector3.BACK
+var on_beat: bool = false  ## tirada en el beat: nube más grande que ahoga más tiempo
+const ON_BEAT_RADIUS := 1.35
+const ON_BEAT_STUN := 1.5
 var _travelled: float = 0.0
 
 func _ready() -> void:
@@ -20,6 +23,10 @@ func _ready() -> void:
 	mi.mesh = sphere
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.88, 0.93, 0.86)
+	if on_beat:  # en el beat: brilla verde (se ve que pegó al tempo)
+		mat.emission_enabled = true
+		mat.emission = Color(0.45, 1.0, 0.35)
+		mat.emission_energy_multiplier = 1.5
 	mat.roughness = 1.0
 	mi.material_override = mat
 	add_child(mi)
@@ -45,5 +52,10 @@ func _physics_process(delta: float) -> void:
 func _burst(pos: Vector3) -> void:
 	var cloud := SmokeCloud.new()
 	cloud.position = pos
+	if on_beat:
+		cloud.radius *= ON_BEAT_RADIUS
+		cloud.stun_time *= ON_BEAT_STUN
+		cloud.particles = roundi(cloud.particles * 1.5)
+		cloud.on_beat = true
 	get_parent().add_child(cloud)
 	queue_free()

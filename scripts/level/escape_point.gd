@@ -3,6 +3,10 @@ class_name EscapePoint
 extends Area3D
 
 signal progress_changed(value: float)  ## 0..1, -1 = afuera
+signal boarded(stop: EscapePoint)      ## llegó el bondi a ESTA parada (antes de terminar la partida)
+
+var label_text: String = "PARADA"
+var color: Color = Color(1.0, 0.85, 0.2)
 
 @export var wait_time: float = 3.0
 @export var cop_block_distance: float = 6.0  ## con un poli persiguiendo a esta distancia, no sube el contador
@@ -50,16 +54,16 @@ func _add_beacon() -> void:
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(1.0, 0.85, 0.2, 0.28)
+	mat.albedo_color = Color(color, 0.28)
 	m.material_override = mat
 	add_child(m)
 	var label := Label3D.new()
-	label.text = "PARADA"
+	label.text = label_text
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
 	label.font_size = 96
 	label.outline_size = 18
-	label.modulate = Color(1, 0.9, 0.3)
+	label.modulate = color.lightened(0.1)
 	label.position = Vector3(0, 5, 0)
 	add_child(label)
 
@@ -82,6 +86,7 @@ func _cop_chasing_near() -> bool:
 	return false
 
 func _bus_arrives() -> void:
+	boarded.emit(self)
 	GameState.escape()
 	if _level == null:
 		return

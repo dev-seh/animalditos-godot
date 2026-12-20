@@ -10,6 +10,7 @@ const LAYER := 16  ## capa física 5 "smoke"; la miran los raycasts de visión
 @export var stun_time: float = 3.0
 @export var stuns: bool = true      ## false = solo humo para esconderse (rastro del chorro)
 @export var particles: int = 48
+var on_beat: bool = false           ## la tiró una bola en el beat (a los jefes sólo les hace daño así)
 
 var _age: float = 0.0
 var _affected := {}
@@ -35,7 +36,7 @@ func _physics_process(delta: float) -> void:
 	if _age < duration and stuns:
 		for c in get_tree().get_nodes_in_group("cops"):
 			if _touches(c, 0.4):
-				(c as Cop).stun(stun_time)
+				(c as Cop).stun(stun_time, on_beat)
 		for c in get_tree().get_nodes_in_group("patrol_cars"):
 			if _touches(c, 1.5):
 				(c as PatrolCar).blind(stun_time)

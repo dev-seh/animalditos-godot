@@ -1,14 +1,17 @@
 ## Saca capturas del juego para revisión visual (necesita ventana, no headless).
-## godot --path . res://tools/shot.tscn -- <carpeta_salida> [seh|briz]
+## godot --path . res://tools/shot.tscn -- <carpeta_salida> [seh|briz] [tema 1..19]
 extends Node
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	var out := args[0] if args.size() > 0 else "user://"
 	if args.size() > 1: GameState.selected = StringName(args[1])
+	if args.size() > 2: GameState.level_number = int(args[2])
 	var game: Node = load("res://scenes/game.tscn").instantiate()
 	add_child(game)
 	await game.get_node("Level").built
+	while not GameState.started:  # esperar la cuenta 4-3-2-1: antes no hay polis
+		await get_tree().process_frame
 	for i in 60: await get_tree().process_frame
 	var cam: FollowCamera = game.get_node("FollowCamera")
 	var player: Player = get_tree().get_first_node_in_group("player")
@@ -26,6 +29,9 @@ func _ready() -> void:
 	Input.action_release(&"move_left")
 	# bola de humo contra un poli (esperar a que frene, si no mira hacia donde venía)
 	while player.velocity.length() > 0.1: await get_tree().physics_frame
+	if get_tree().get_nodes_in_group("cops").is_empty():  # tema sin polis (interludio, epílogo)
+		get_tree().quit()
+		return
 	var victim: Cop = get_tree().get_nodes_in_group("cops")[0]
 	victim.set_physics_process(false)
 	victim.global_position = player.global_position + Vector3(6, 0, 0)

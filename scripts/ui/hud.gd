@@ -108,6 +108,8 @@ func _ready() -> void:
 	_on_heat(0, 0.0)
 	_on_combo(0, -1)
 
+var outro: PackedStringArray  ## cierre del capítulo (lo pone el juego antes de show_results)
+
 ## Lo llama el juego cuando el barrio está listo.
 func bind(p: Player, d: CogolloDirector, c: LevelConfig) -> void:
 	player = p
@@ -358,7 +360,7 @@ func _on_heat(level: int, _meter: float) -> void:
 	_heat_label.text = "¡TODA LA YUTA!" if GameState.overtime else ("BARDO" if level > 0 else "TRANQUI")
 	_heat_label.add_theme_color_override("font_color", UiTheme.RED if level >= GameState.MAX_HEAT else UiTheme.DIM)
 
-func _on_cogollo(count: int, total: int, _c: Cogollo) -> void:
+func _on_cogollo(count: int, total: int, _c: Cogollo, _hit: int) -> void:
 	_cog_count.text = "%d / %d" % [count, total]
 	if _cog_tw: _cog_tw.kill()
 	_cog_count.offset_transform_enabled = true
@@ -417,7 +419,7 @@ func _on_combo(combo: int, hit: int) -> void:
 func _on_flow(on: bool) -> void:
 	if on:
 		Music.sfx(&"flow")
-		toast("¡EN FLOW!  más rápido, más aguante y bolas a mitad de precio", UiTheme.GREEN)
+		toast("¡EN FLOW!  más rápido, más aguante, bolas a mitad de precio y el tema suena más grande", UiTheme.GREEN)
 	else:
 		_combo.text = ""
 
@@ -434,10 +436,24 @@ func show_intro(c: LevelConfig) -> void:
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	_intro_card.add_child(v)
-	v.add_child(UiTheme.label("ERROR 404  ·  TEMA %d DE %d" % [c.number, LevelConfig.count()], 18, UiTheme.DIM, HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(UiTheme.label("ERROR 404  ·  CAPÍTULO %d DE %d" % [c.number, LevelConfig.count()], 18, UiTheme.DIM, HORIZONTAL_ALIGNMENT_CENTER))
 	v.add_child(UiTheme.label(String(c.track.get("title", "")).to_upper(), 48, UiTheme.ACCENT, HORIZONTAL_ALIGNMENT_CENTER))
-	v.add_child(UiTheme.label("Juntá %d cogollos y tomate el bondi antes de que termine el tema" % c.cogollos, 20, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
+	for line in c.intro_lines:
+		v.add_child(_story_label(line, 19))
+	v.add_child(UiTheme.label(c.goal_text(), 20, UiTheme.GREEN, HORIZONTAL_ALIGNMENT_CENTER))
+	_intro_card.offset_top = -330 - 30 * c.intro_lines.size()
 	UiTheme.appear(_intro_card, 0.3)
+
+## Línea de diálogo "Seh: ..." con el nombre resaltado.
+func _story_label(line: String, font_size: int) -> Label:
+	var l := UiTheme.label(line, font_size, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = 640
+	if line.begins_with("Seh:"):
+		l.add_theme_color_override("font_color", Color(0.75, 0.9, 1.0))
+	elif line.begins_with("Briz:"):
+		l.add_theme_color_override("font_color", Color(1.0, 0.82, 0.7))
+	return l
 
 func countdown(n: int) -> void:
 	_center_big.text = str(n) if n > 0 else "¡YA!"
@@ -549,6 +565,9 @@ func show_results(escaped: bool, reason: String, new_medals: Array, has_next: bo
 	var sub := ("Te subiste al bondi" + (" en tiempo extra" if GameState.overtime else "")) if escaped else reason
 	box.add_child(UiTheme.label(sub, 22, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
 	box.add_child(UiTheme.label("%02d · %s" % [config.number, String(config.track.get("title", ""))], 18, UiTheme.DIM, HORIZONTAL_ALIGNMENT_CENTER))
+	if escaped:
+		for line in outro:
+			box.add_child(_story_label(line, 18))
 
 	var grid := GridContainer.new()
 	grid.columns = 2

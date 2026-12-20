@@ -5,6 +5,7 @@ class_name LevelConfig
 extends RefCounted
 
 const TRACKS_PATH := "res://data/tracks.json"
+const LEVELS_PATH := "res://data/levels.json"   ## giro, escena, ajustes e historia de cada tema
 const INTRO_BEATS := 4          ## cuenta 4-3-2-1 al tempo antes de largar
 const OPEN_AT := 0.80           ## fracción del tema en la que aparece el último cogollo
 const SECONDS_PER_COGOLLO := 14.0
@@ -19,8 +20,35 @@ var cars_per_heat: Array[int] = [0, 0, 1, 2]
 var heat_gain_scale: float = 1.0
 var cogollos: int = 10
 var spawn_times: PackedFloat32Array   ## segundos del tema en que aparece cada cogollo
+## --- de data/levels.json ---
+var data: Dictionary = {}       ## el bloque crudo del tema
+var twist: StringName = &"tutorial"
+var scene: StringName = &"day"  ## day | dusk | night | psico
+var no_cops: bool = false
+var start_heat: float = 0.0
+var cluster: int = 1            ## los cogollos salen de a `cluster`
+var params: Dictionary = {}
+var intro_lines: PackedStringArray
+var outro_lines: PackedStringArray
 
 static var _tracks: Array = []
+static var _levels: Dictionary = {}   ## número -> bloque
+
+static func level_data(n: int) -> Dictionary:
+	if _levels.is_empty():
+		var txt := FileAccess.get_file_as_string(LEVELS_PATH)
+		var parsed: Variant = JSON.parse_string(txt) if txt != "" else null
+		if parsed is Dictionary:
+			for l in parsed.get("levels", []):
+				_levels[int(l.get("number", 0))] = l
+	return _levels.get(n, {})
+
+## Objetivo para mostrar en la intro ({n} = cantidad de cogollos).
+func goal_text() -> String:
+	return String(data.get("goal", "Juntá {n} cogollos y tomate el bondi antes de que termine el tema")).replace("{n}", str(cogollos))
+
+func param(key: String, default: Variant) -> Variant:
+	return params.get(key, default)
 
 static func tracks() -> Array:
 	if _tracks.is_empty():
@@ -56,8 +84,37 @@ static func for_level(n: int) -> LevelConfig:
 	var dur := float(c.track.get("duration", 150.0))
 	var bpm := float(c.track.get("bpm", 95.0))
 	c.cogollos = cogollo_count(dur)
-	c.spawn_times = schedule(dur, c.cogollos, intro_seconds(bpm) + float(c.track.get("beat_offset", 0.0)))
+	c._apply_level_data(level_data(n))
+	c.spawn_times = schedule(dur, c.cogollos, intro_seconds(bpm) + float(c.track.get("beat_offset", 0.0)), c.cluster)
 	return c
+
+## Pisa lo calculado con lo que diga data/levels.json para este tema.
+func _apply_level_data(d: Dictionary) -> void:
+	data = d
+	twist = StringName(d.get("twist", "tutorial"))
+	scene = StringName(d.get("scene", "day"))
+	no_cops = bool(d.get("no_cops", false))
+	start_heat = float(d.get("start_heat", 0.0))
+	cluster = maxi(int(d.get("cluster", 1)), 1)
+	params = d.get("params", {})
+	intro_lines = PackedStringArray(d.get("intro", []))
+	outro_lines = PackedStringArray(d.get("outro", []))
+	if d.has("blocks"):
+		blocks = int(d.blocks)
+		plaza_count = clampi(blocks, 2, 8)
+	if d.has("cogollos"):
+		cogollos = int(d.cogollos)
+	if d.has("cops_scale"):
+		var sc := float(d.cops_scale)
+		for i in cops_per_heat.size():
+			cops_per_heat[i] = maxi(roundi(cops_per_heat[i] * sc), 1)
+	if d.has("cars"):
+		var extra := int(d.cars)
+		for i in cars_per_heat.size():
+			cars_per_heat[i] += extra
+	if no_cops:
+		cops_per_heat = [0, 0, 0, 0]
+		cars_per_heat = [0, 0, 0, 0]
 
 static func intro_seconds(bpm: float) -> float:
 	return INTRO_BEATS * 60.0 / maxf(bpm, 30.0)
@@ -67,11 +124,15 @@ static func cogollo_count(duration: float) -> int:
 
 ## Los dos primeros salen juntos al largar; el resto se reparte parejo hasta OPEN_AT del tema.
 ## Ir rápido no sirve de mucho: el último cogollo no existe antes de ese momento.
-static func schedule(duration: float, n: int, intro: float) -> PackedFloat32Array:
+## cluster > 1: salen de a grupos (cada grupo toma el horario de su último integrante).
+static func schedule(duration: float, n: int, intro: float, cluster: int = 1) -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	var last := maxf(duration * OPEN_AT, intro + 1.0)
 	var spacing := (last - intro) / maxf(n - 2, 1)
 	for i in n:
 		out.append(intro if i < 2 else intro + (i - 1) * spacing)
 	out[n - 1] = last
+	if cluster > 1:
+		for i in n:
+			out[i] = out[mini((i / cluster) * cluster + cluster - 1, n - 1)]
 	return out

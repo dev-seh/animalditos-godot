@@ -1,0 +1,133 @@
+{
+  "_nota": "Un bloque por tema de ERROR 404 (mismo número que data/tracks.json). import_songs.py NO toca este archivo. Los textos de historia son PROVISORIOS: corregirlos acá. twist = scripts/level/twists/<twist>.gd. scene: day | dusk | night | psico. Ajustes opcionales: blocks, cogollos, no_cops, cops_scale, cars, start_heat, cluster. params = números propios de cada giro.",
+  "levels": [
+    {
+      "number": 1, "twist": "tutorial", "scene": "day",
+      "goal": "Juntá {n} cogollos y tomate el bondi antes de que termine el tema",
+      "intro": ["Seh: Arrancó la temporada de caza, Briz.", "Briz: ¿Viste el piso? Late con el tema... y la parada parece un holograma.", "Seh: Debe ser el calor. A juntar y a rajar, al ritmo."],
+      "outro": ["Briz: Primera vuelta y ni nos tocaron.", "Seh: Esto recién empieza. Y el barrio está medio raro."]
+    },
+    {
+      "number": 2, "twist": "noche", "scene": "night",
+      "goal": "De noche te ven poco... salvo bajo los faroles de neón cuando pega el beat",
+      "intro": ["Briz: Se hizo de noche y los faroles zumban como pantallas.", "Seh: Cada golpe del tema te ilumina. Andá por lo oscuro."],
+      "outro": ["Seh: La noche es nuestra.", "Briz: ¿Las sombras tenían píxeles o fue idea mía?"],
+      "params": {"dark_vision": 0.55, "lamp_radius": 9.0, "lamp_boost": 1.1}
+    },
+    {
+      "number": 3, "twist": "cadena", "scene": "day", "cluster": 3,
+      "goal": "Los cogollos salen de a tres: juntalos en cadena y al beat",
+      "intro": ["Briz: La feria está hecha de luz, Seh. Los puestos titilan.", "Seh: Mientras haya de a montones... de a tres y en el beat."],
+      "outro": ["Briz: Galletita y cogollo, desayuno de campeones.", "Seh: Medio holograma, pero rinde igual."],
+      "params": {"chain_beats": 6}
+    },
+    {
+      "number": 4, "twist": "eleccion", "scene": "dusk",
+      "goal": "El barrio se parte en dos: al final se abren DOS paradas, elegí cuál tomar",
+      "intro": ["Seh: Briz, el barrio se partió. Un lado es como siempre y el otro es todo digital.", "Briz: ¿Qué está bien y qué está mal? Lo vemos al final."],
+      "outro": ["Seh: Ya elegimos. Ahora a bancarla."]
+    },
+    {
+      "number": 5, "twist": "entregas", "scene": "day",
+      "goal": "Juntá los paquetes y mandalos desde el buzón: cuentan recién cuando los enviás",
+      "intro": ["Briz: Las cartas se volvieron paquetes de datos. Hay que mandarlos buzón por buzón.", "Seh: Postdata: que no nos agarren con ellos encima."],
+      "outro": ["Briz: Paquetes enviados. Postdata: zafamos."]
+    },
+    {
+      "number": 6, "twist": "infeccion", "scene": "day", "cops_scale": 0.8,
+      "goal": "El código corrupto crece con el compás: si te pisa, te frena y te delata",
+      "intro": ["Seh: El piso se está infectando. Es código roto, Briz, se esparce.", "Briz: Antivirulana, de una. Ni pisarlo."],
+      "outro": ["Seh: Zafamos limpitos. El barrio no tanto."],
+      "params": {"every_bars": 2, "max_zones": 6, "max_radius": 7.0, "slow": 0.6}
+    },
+    {
+      "number": 7, "twist": "jefe", "scene": "day",
+      "goal": "El Dr. Pepa custodia el sistema: sólo lo frena el humo tirado EN EL BEAT",
+      "intro": ["Briz: Ojo que viene el Dr. Pepa. Está medio hecho de glitch.", "Seh: Dicen que el humo común ni lo despeina. Hay que pegarle en el beat."],
+      "outro": ["Briz: El Dr. Pepa se quedó tosiendo... y se pixeló."],
+      "params": {"name": "DR. PEPA", "hp": 3, "scale": 1.6, "speed": 1.1, "radar_bars": 2}
+    },
+    {
+      "number": 8, "twist": "olfato", "scene": "dusk",
+      "goal": "Dejás un rastro de datos: los polis lo siguen. Escondete o envolvete en humo para cortarlo",
+      "intro": ["Seh: Esto está alto rancio: dejamos una estela que se ve a dos cuadras.", "Briz: Entonces humo y escondite, todo el tiempo."],
+      "outro": ["Seh: Ni el rastreador más fino nos encontró."],
+      "params": {"every_bars": 1, "radius": 36.0}
+    },
+    {
+      "number": 9, "twist": "gloria", "scene": "dusk", "cops_scale": 1.3, "start_heat": 2,
+      "goal": "Cierre del lado A: toda la yuta en la autopista y el barrio desarmándose",
+      "intro": ["Briz: Último tema del lado A. El barrio ya no aguanta, se está cayendo a pedazos.", "Seh: Gloria o nada."],
+      "outro": ["Briz: ¡El piso se rompe, Seh!", "Seh: Agarrate que nos caemos."],
+      "outro_bien": ["Seh: Elegimos bien y el barrio nos banca hasta el final.", "Briz: ¡El piso se rompe! Agarrate que nos caemos."],
+      "outro_mal": ["Seh: Elegimos el camino corto... y ahora el barrio entero nos borra.", "Briz: ¡El piso se rompe! Agarrate que nos caemos."]
+    },
+    {
+      "number": 10, "twist": "sin_polis", "scene": "psico", "no_cops": true,
+      "goal": "Interludio: estás cayendo entre dos mundos. No hay polis: juntá todo al ritmo y llegá al bondi",
+      "intro": ["Seh: ¿Dónde estamos? ¿Dónde se metió la yuta?", "Briz: Piú avanti. Disfrutá el viaje."],
+      "outro": ["Seh: Qué viaje... Estamos adentro, Briz. Arranca el lado B."]
+    },
+    {
+      "number": 11, "twist": "zen", "scene": "dusk",
+      "goal": "Moviéndote con pasitos en el beat casi no te ven",
+      "intro": ["Briz: Esto flota sobre la nada. Respirá con el tema.", "Seh: Pasito, pasito... y no existimos."],
+      "outro": ["Briz: Ni se enteraron que pasamos."],
+      "params": {"rhythm_vision": 0.35}
+    },
+    {
+      "number": 12, "twist": "seca", "scene": "day",
+      "goal": "Los cogollos se secan si tardás: agarralos antes de que pierdan el color",
+      "intro": ["Seh: Acá adentro está todo seco, Briz. Sin color.", "Briz: Lo que aparece hay que agarrarlo ya, antes de que se apague."],
+      "outro": ["Seh: Rescatamos lo que pudimos. Y volvió el color."],
+      "params": {"dry_beats": 24}
+    },
+    {
+      "number": 13, "twist": "adivina", "scene": "day", "cops_scale": 1.2,
+      "goal": "Los polis marcan hacia dónde van: adiviná su camino y pasá por el costado",
+      "intro": ["Briz: Esto es un laberinto de código. Y los polis son programas, siempre igual.", "Seh: El que adivina, gana. Mirá las marcas en el piso."],
+      "outro": ["Briz: Los leímos como un libro."]
+    },
+    {
+      "number": 14, "twist": "botin", "scene": "night",
+      "goal": "Cada alhaja que cargás te hace más lento y más buscado",
+      "intro": ["Seh: Un palacio de cristal. Mirá todo lo que brilla.", "Briz: Agarrá, pero cuanto más cargás, más pesás."],
+      "outro": ["Seh: Salimos cargados de alhajas."],
+      "params": {"slow_each": 0.025, "min_speed": 0.7, "heat_each": 0.05}
+    },
+    {
+      "number": 15, "twist": "vela", "scene": "night",
+      "goal": "El velón se consume: te alumbra el camino pero también te delata",
+      "intro": ["Briz: Acá no hay ni un píxel de luz. Prendé el velón.", "Seh: Una llama de verdad en medio de todo esto. Cuanto más brilla, más nos ven."],
+      "outro": ["Briz: Se apagó justo al subir."],
+      "params": {"burn_seconds": 40.0, "refill": 0.45}
+    },
+    {
+      "number": 16, "twist": "maraton", "scene": "day", "blocks": 6,
+      "goal": "Un bucle infinito: maratón entera, pero el aguante se recupera rápido",
+      "intro": ["Seh: Este camino vuelve sobre sí mismo, Briz. Y en el horizonte hay sirenas.", "Briz: Un miligramo de paciencia. Al final de la vuelta está él."],
+      "outro": ["Seh: Maratón terminada. Escuchá... ya llegamos."],
+      "params": {"regen": 1.6}
+    },
+    {
+      "number": 17, "twist": "jefe", "scene": "night", "start_heat": 1,
+      "goal": "Estás en el universo del Inspector Cobani: humo EN EL BEAT o no lo parás",
+      "intro": ["Briz: Todo esto es de él. La placa, las sirenas, el ojo en el cielo.", "Seh: El Inspector Cobani. Cinco bolas al ritmo y se le cae el universo."],
+      "outro": ["Seh: ¡Se rompe todo, Briz!", "Briz: Sin Cobani no hay viaje. Rajemos a casa."],
+      "params": {"name": "INSPECTOR COBANI", "hp": 5, "scale": 1.75, "speed": 1.18, "radar_bars": 1}
+    },
+    {
+      "number": 18, "twist": "lowrider", "scene": "night", "cars": 2,
+      "goal": "La vuelta a casa: cada pasito en el beat te hace rebotar. Muchos patrulleros",
+      "intro": ["Briz: Bajale el chasis y subile al tema. Nos vamos a casa.", "Seh: Cuanto más cerca, más se apaga todo esto."],
+      "outro": ["Briz: Garaje. Casa. Asfalto de verdad.", "Seh: Se fue el viaje."],
+      "params": {"hop": 6.5}
+    },
+    {
+      "number": 19, "twist": "epilogo", "scene": "dusk", "no_cops": true,
+      "goal": "Epílogo: estás en casa. Sin polis ni apuro: juntá los recuerdos del disco",
+      "intro": ["Seh: El tiempo pasa, Briz.", "Briz: Y nosotros seguimos acá. Demos una última vuelta por el barrio."],
+      "outro": ["Seh: Gracias por bancarnos todo el viaje.", "Briz: ERROR 404: polis no encontrados."]
+    }
+  ]
+}
