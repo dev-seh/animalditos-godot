@@ -7,6 +7,7 @@ extends Node3D
 @export var cops_per_heat: Array[int] = [5, 7, 9, 12]
 @export var cars_per_heat: Array[int] = [0, 0, 1, 2]
 @export var min_spawn_distance: float = 38.0
+var cap: int = -1                 ## >= 0: tope de polis que pone el giro (el tutorial los suelta de a poco)
 const SPAWN_STAGGER := 0.12  ## seg entre spawns cuando faltan varios
 
 var level: LevelBuilder
@@ -39,12 +40,13 @@ func _ensure() -> void:
 	var lvl := GameState.heat_level
 	var cops := get_tree().get_nodes_in_group("cops")
 	# de a UN poli por tick: instanciar el modelo cuesta ~10-20 ms, de a varios se nota el tirón
-	var cars := get_tree().get_nodes_in_group("patrol_cars")
+	var cars := get_tree().get_nodes_in_group("patrol_cars").filter(func(c): return not c is ChaseCar)  # ésos los maneja Lowrider
 	var want_cars := mini(cars_per_heat[lvl], level.car_loops.size())
 	var spawned := false
-	if cops.size() < cops_per_heat[lvl]:
+	var want := cops_per_heat[lvl] if cap < 0 else mini(cap, cops_per_heat[lvl])
+	if cops.size() < want:
 		spawned = _spawn_cop()
-	if spawned and (cops.size() + 1 < cops_per_heat[lvl] or cars.size() < want_cars):
+	if spawned and (cops.size() + 1 < want or cars.size() < want_cars):
 		_check = SPAWN_STAGGER
 	elif cars.size() < want_cars:  # también de a uno, en un tick sin poli nuevo
 		var i := cars.size()

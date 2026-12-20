@@ -4,6 +4,7 @@ extends CharacterBody3D
 
 signal power_changed(value: float, max_value: float, smoking: bool)
 signal stamina_changed(value: float, max_value: float, tired: bool)
+signal dodged(cop: Cop)   ## pasito en el beat con un poli encima: lo hace pasar de largo
 signal rhythm_hit(hit: int, error: float)  ## pasito juzgado (Music.Hit, seg respecto del beat)
 
 ## Sprint al ritmo: cada vez que APRETÁS sprint se juzga contra el beat.
@@ -20,12 +21,19 @@ const FLOW_REGEN_MULT := 2.0
 const ON_BEAT_BALL_COST := 0.5  ## la bola en el beat (o en FLOW) cuesta la mitad
 const ON_BEAT_PICKUP_STAMINA := 25.0  ## agarrar un cogollo en el beat devuelve aguante
 
+## Esquive: un pasito en el beat con un poli persiguiéndote a esta distancia lo deja pagando.
+const DODGE_RADIUS := 4.2
+const DODGE_BEATS := {Music.Hit.GOOD: 1.0, Music.Hit.PERFECT: 2.0}
+const DASH_SQUASH := Vector3(0.9, 0.9, 1.22)   ## se estira hacia adelante en el pasito
+
 const GRAVITY := 20.0
 const TURN_SPEED := 12.0
 ## Velocidad (m/s) a la que cada animación se ve "bien" a speed_scale 1. Ajustar a ojo.
 const ANIM_NOMINAL := {
 	"walk": 2.15, "jog": 5.4, "run": 7.4, "sprint": 5.1, "tired": 4.6, "look_back": 7.4,  # ×1.35 (personajes agrandados)
 }
+## Tope del speed_scale para clips de packs: más rápido que esto el ciclo se ve frenético (patinan un poco).
+const PACK_ANIM_MAX_SCALE := 2.0
 
 @export var stats: CharacterStats
 ## Cámara usada para orientar el input (si es null, se usa el eje del mundo).
@@ -43,11 +51,16 @@ var chased: bool = false
 ## Ganchos para los giros de cada tema.
 var speed_mult: float = 1.0   ## × todas las velocidades (botín, zonas infectadas)
 var regen_mult: float = 1.0   ## × recuperación de aguante (maratón)
+var gravity_mult: float = 1.0 ## Piú Avanti: caés flotando
+var ride: LowriderRide = null ## Lowrider: manejás en vez de correr
+var boost_left: float = 0.0   ## seg de envión extra (aros, galletita completa)
+const BOOST_MULT := 1.25
 var hop_on_beat: float = 0.0  ## > 0: cada pasito en el beat te hace rebotar (lowrider)
 
 var _model: Node3D
 var _anim: AnimationPlayer
 var _current_anim: StringName = &""
+var _anim_nominal := {}  ## anim -> m/s, de los clips de packs (meta "hips_speed" × altura de cadera)
 var _look_back_timer: float = 0.0
 var _ball_cd: float = 0.0
 var _aim_time: float = 0.0          ## segundos que sigue apuntando
@@ -60,6 +73,7 @@ var _dash_left: float = 0.0
 var _rhythm_left: float = 0.0  ## seg de sprint gratis/enganchado que quedan tras un pasito
 var _dash_dir: Vector3 = Vector3.BACK
 var _last_step_beat: int = -1000
+var _squash_tw: Tween
 var _in_smoke: bool = false
 var _in_smoke_tick: int = -1
 
@@ -95,27 +109,25 @@ func _spawn_model() -> void:
 		skel.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_PHYSICS
 	if _anim and stats.anim_library:
 		_anim.add_animation_library(&"char", stats.anim_library)
+		_calibrate_anims(skel)
 		_play(&"idle", 0.0)
 
+## Los clips de packs traen su velocidad en alturas de cadera por segundo (tools/build_anims.gd):
+## en m/s es eso por la altura real de la cadera del modelo ya escalado.
+func _calibrate_anims(skel: Skeleton3D) -> void:
+	if skel == null:
+		return
+	var hips := skel.find_bone("mixamorig_Hips")
+	if hips < 0:
+		return
+	var hips_h := skel.get_bone_global_rest(hips).origin.y * skel.global_basis.get_scale().y
+	for n in stats.anim_library.get_animation_list():
+		var a := stats.anim_library.get_animation(n)
+		if a.has_meta(&"hips_speed") and float(a.get_meta(&"hips_speed")) > 0.0:
+			_anim_nominal[String(n)] = float(a.get_meta(&"hips_speed")) * hips_h
+
 func _attach_weapon() -> void:
-	if stats.weapon_mesh == null:
-		return
-	var skel := _model.find_child("Skeleton3D", true, false) as Skeleton3D
-	if skel == null or skel.find_bone(stats.weapon_bone) < 0:
-		push_warning("No encuentro el hueso del arma: %s" % stats.weapon_bone)
-		return
-	var att := BoneAttachment3D.new()
-	att.name = "WeaponSlot"
-	att.bone_name = stats.weapon_bone
-	skel.add_child(att)
-	var mi := MeshInstance3D.new()
-	mi.name = "Weapon"
-	mi.mesh = stats.weapon_mesh
-	mi.scale = Vector3.ONE * stats.weapon_scale
-	att.add_child(mi)
-	_weapon_pose = WeaponPose.new()
-	skel.add_child(_weapon_pose)
-	_weapon_pose.setup(skel, mi, stats.mouth_offset)
+	_weapon_pose = WeaponPose.attach(_model.find_child("Skeleton3D", true, false) as Skeleton3D, stats)
 
 ## ¿Está escondido? (en un arbusto/callejón o en humo, y sin sprintar).
 ## Sprintar al ritmo NO te delata: con pasitos en el beat cruzás los escondites sin que te vean.
@@ -140,7 +152,7 @@ func chest_position() -> Vector3:
 
 func _physics_process(delta: float) -> void:
 	if not is_on_floor():
-		velocity.y -= GRAVITY * delta
+		velocity.y -= GRAVITY * gravity_mult * delta
 	elif velocity.y < 0.0:  # en el piso; si un rebote (lowrider) pidió subir, se respeta
 		velocity.y = 0.0
 
@@ -152,7 +164,11 @@ func _physics_process(delta: float) -> void:
 		dir = dir.rotated(Vector3.UP, camera.global_rotation.y)
 	var amount := minf(input.length(), 1.0)
 
+	if ride:
+		ride.drive(delta, dir, amount)
+		return
 	_update_smoke(delta, dir)
+	boost_left = maxf(boost_left - delta, 0.0)
 	_rhythm_left = maxf(_rhythm_left - delta, 0.0)
 	var in_rhythm := _rhythm_left > 0.0
 	var wants_sprint := (Input.is_action_pressed(&"sprint") or in_rhythm) and amount > 0.1 and GameState.playing() and not smoking and _aim_time <= 0.0
@@ -181,7 +197,7 @@ func _physics_process(delta: float) -> void:
 		target_speed = stats.walk_speed
 	else:
 		target_speed = lerpf(stats.walk_speed, stats.run_speed, clampf((amount - 0.3) / 0.6, 0.0, 1.0))
-	var target_vel := dir.normalized() * target_speed * speed_mult * (1.0 if amount > 0.1 else 0.0)
+	var target_vel := dir.normalized() * target_speed * speed_mult * (BOOST_MULT if boost_left > 0.0 else 1.0) * (1.0 if amount > 0.1 else 0.0)
 
 	var accel := stats.acceleration * (3.0 if _dash_left > 0.0 else 1.0)
 	var hv := Vector3(velocity.x, 0, velocity.z).move_toward(target_vel, accel * delta)
@@ -233,8 +249,8 @@ func _update_smoke(delta: float, move_dir: Vector3) -> void:
 	_puff_fx.emitting = smoking or _dash_left > 0.0
 	var muzzle := chest_position()
 	if _weapon_pose:
-		_weapon_pose.mode = WeaponPose.Mode.AIM if _aim_time > 0.0 \
-			else (WeaponPose.Mode.SMOKE if smoking else WeaponPose.Mode.NONE)
+		_weapon_pose.mode = WeaponPose.Mode.SPRAY if spraying \
+			else (WeaponPose.Mode.SMOKE if smoking else WeaponPose.Mode.CARRY)
 		muzzle = _weapon_pose.ember_position()
 		_puff_fx.global_position = muzzle
 	_stream.update(spraying, muzzle, chest_position(), _aim_dir, delta)
@@ -270,8 +286,25 @@ func beat_step(hit: int, error: float, beat_index: int) -> void:
 		velocity.y = hop_on_beat * (1.0 if hit == Music.Hit.PERFECT else 0.8)
 	_puff_fx.restart()
 	_puff_fx.emitting = true
+	if ride == null:
+		squash(DASH_SQUASH, 0.22)
+	_try_dodge(hit)
 	GameState.register_rhythm(hit, beat_index, error)
 	rhythm_hit.emit(hit, error)
+
+## Estira/aplasta el modelo y vuelve con rebote.
+func squash(s: Vector3, secs: float = 0.2) -> void:
+	if _squash_tw: _squash_tw.kill()
+	visual.scale = s
+	_squash_tw = create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_squash_tw.tween_property(visual, "scale", Vector3.ONE, secs)
+
+func _try_dodge(hit: int) -> void:
+	for c in get_tree().get_nodes_in_group("cops"):
+		var cop := c as Cop
+		if cop.state == Cop.State.CHASE and cop.global_position.distance_to(global_position) < DODGE_RADIUS:
+			cop.stumble(float(DODGE_BEATS.get(hit, 1.0)) * Music.period)
+			dodged.emit(cop)
 
 ## ¿Está sprintando al ritmo (sprint gratis enganchado)?
 func in_rhythm() -> bool:
@@ -293,7 +326,11 @@ func _fire_ball(on_beat: bool = false) -> void:
 	var ball := SmokeBall.new()
 	ball.direction = _aim_dir
 	ball.on_beat = on_beat
+	# pita y escupe: la bola sale de la boca
 	ball.position = chest_position()
+	if _weapon_pose:
+		ball.position = _weapon_pose.mouth_position()
+		_weapon_pose.spit()
 	get_parent().add_child(ball)
 
 ## Mouse: hacia el cursor. Teclado/joystick: hacia donde te movés (o mirás), con ayuda si hay un poli cerca de esa línea.
@@ -359,7 +396,12 @@ func _update_animation(speed: float, delta: float) -> void:
 	if name == &"idle":
 		_anim.speed_scale = 1.0
 	else:
-		_anim.speed_scale = clampf(speed / ANIM_NOMINAL.get(String(name), 5.0), 0.5, 1.6)
+		# los clips de packs van con su velocidad real (pies sin patinar hasta PACK_ANIM_MAX_SCALE)
+		var key := String(name)
+		if _anim_nominal.has(key):
+			_anim.speed_scale = clampf(speed / float(_anim_nominal[key]), 0.5, PACK_ANIM_MAX_SCALE)
+		else:
+			_anim.speed_scale = clampf(speed / ANIM_NOMINAL.get(key, 5.0), 0.5, 1.6)
 
 func _play(name: StringName, blend: float) -> void:
 	var full := StringName("char/" + name)
@@ -375,4 +417,6 @@ func _play(name: StringName, blend: float) -> void:
 	if _current_anim == name and _anim.is_playing():
 		return
 	_current_anim = name
+	if _weapon_pose:
+		_weapon_pose.set_hold(_anim.get_animation(full))
 	_anim.play(full, blend)

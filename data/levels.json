@@ -1,133 +1,556 @@
 {
-  "_nota": "Un bloque por tema de ERROR 404 (mismo número que data/tracks.json). import_songs.py NO toca este archivo. Los textos de historia son PROVISORIOS: corregirlos acá. twist = scripts/level/twists/<twist>.gd. scene: day | dusk | night | psico. Ajustes opcionales: blocks, cogollos, no_cops, cops_scale, cars, start_heat, cluster. params = números propios de cada giro.",
+  "_nota": "Un bloque por tema de ERROR 404 (mismo número que data/tracks.json). import_songs.py NO toca este archivo. Los textos son PROVISORIOS: corregirlos acá. twist = scripts/level/twists/<twist>.gd. scene: day | dusk | night | psico | red. viaje: [al empezar, al terminar] de 0 (barrio) a 1 (Cobani-verso). map.type: barrio | postdata | partido | bazar | autopista | circuito | laberinto | orilla | llanura | cristal | anillo | casa | mandala | arena | cobani. camera.preset: ver FollowCamera.PRESETS (los demás números pisan el preset). skin: colores a/b, pattern del piso, glow, siren, eye. story: {at: avance del tema 0..1} o {on: evento}; cada momento suena una vez (eventos en StoryDirector y en cada giro). params = números del giro.",
   "levels": [
     {
-      "number": 1, "twist": "tutorial", "scene": "day",
+      "number": 1,
+      "twist": "tutorial",
+      "scene": "day",
+      "viaje": [0.1, 0.3],
       "goal": "Juntá {n} cogollos y tomate el bondi antes de que termine el tema",
-      "intro": ["Seh: Arrancó la temporada de caza, Briz.", "Briz: ¿Viste el piso? Late con el tema... y la parada parece un holograma.", "Seh: Debe ser el calor. A juntar y a rajar, al ritmo."],
-      "outro": ["Briz: Primera vuelta y ni nos tocaron.", "Seh: Esto recién empieza. Y el barrio está medio raro."]
+      "map": {"type": "barrio", "x": 3, "z": 3},
+      "camera": {"preset": "clasica"},
+      "feel": {"pulse": 1.0, "trauma": 1.0},
+      "skin": {"a": "#33e6ff", "b": "#ff9a3c", "pattern": "grilla"},
+      "intro": [
+        "Seh: Arrancó la temporada de caza, Briz.",
+        "Briz: ¿Viste el piso? Late con el tema.",
+        "Seh: Debe ser el calor. A juntar y a rajar."
+      ],
+      "story": [
+        {"on": "first_item", "say": ["Briz: Uno. ¿Viste cómo late el piso cuando lo agarrás?"]},
+        {"on": "first_cop", "say": ["Seh: Ahí salió el primero. Tranqui, mirale el cono.", "Briz: Arranca fuerte en el beat y afloja. Cruzá cuando afloja."]},
+        {"on": "spotted", "say": ["Briz: ¡Te vio! Cortá por la plaza o tirale humo."]},
+        {"on": "lost_them", "say": ["Seh: Lo perdimos. Ni ritmo tiene."]},
+        {"on": "dodge", "say": ["Briz: ¡Lo dejaste pagando!"]},
+        {"on": "half_items", "say": ["Seh: ¿El cielo tiene píxeles muertos o soy yo?", "Briz: Sos vos. Espero."]},
+        {"on": "more_cops", "say": ["Briz: Salieron los demás. Arrancó la temporada."]},
+        {"on": "open", "say": ["Seh: Esa parada no estaba ahí recién.", "Briz: No preguntes. Corré."]}
+      ],
+      "outro": [
+        "Briz: Primera vuelta y ni nos tocaron.",
+        "Seh: Esto recién empieza. Y el barrio está medio raro."
+      ]
     },
     {
-      "number": 2, "twist": "noche", "scene": "night",
-      "goal": "De noche te ven poco... salvo bajo los faroles de neón cuando pega el beat",
-      "intro": ["Briz: Se hizo de noche y los faroles zumban como pantallas.", "Seh: Cada golpe del tema te ilumina. Andá por lo oscuro."],
-      "outro": ["Seh: La noche es nuestra.", "Briz: ¿Las sombras tenían píxeles o fue idea mía?"],
-      "params": {"dark_vision": 0.55, "lamp_radius": 9.0, "lamp_boost": 1.1}
+      "number": 2,
+      "twist": "noche",
+      "scene": "night",
+      "viaje": [0.15, 0.3],
+      "goal": "De noche casi no te ven... salvo bajo un farol. El humo los apaga",
+      "map": {"type": "barrio", "x": 4, "z": 4, "street": 8, "lamps": 4, "plazas": 3},
+      "camera": {"preset": "baja"},
+      "feel": {"pulse": 0.6, "trauma": 0.9},
+      "skin": {"a": "#5b7bff", "b": "#b44dff", "pattern": "grilla"},
+      "params": {"dark_vision": 0.55, "lamp_radius": 9.0, "lamp_boost": 1.1, "douse_bars": 12},
+      "intro": [
+        "Briz: Se hizo de noche y los faroles zumban como pantallas.",
+        "Seh: Cada golpe del tema te ilumina. Andá por lo oscuro."
+      ],
+      "story": [
+        {"on": "lit", "say": ["Briz: ¡Salí de abajo del farol! Ahí brillás como un cartel."]},
+        {"on": "lamp_out", "say": ["Seh: Uh. El humo apaga los faroles.", "Briz: Entonces la noche la armamos nosotros."]},
+        {"on": "spotted", "say": ["Seh: Nos junaron. A lo oscuro."]},
+        {"on": "lost_them", "say": ["Briz: Sin luz no existimos."]},
+        {"at": 0.5, "say": ["Seh: ¿Escuchás ese zumbido? No son los cables.", "Briz: Es el tema. Los faroles lo están cantando."]},
+        {"on": "open", "say": ["Briz: La parada quedó en lo más iluminado. Obvio."]}
+      ],
+      "outro": [
+        "Seh: La noche es nuestra.",
+        "Briz: ¿Las sombras tenían píxeles o fue idea mía?"
+      ]
     },
     {
-      "number": 3, "twist": "cadena", "scene": "day", "cluster": 3,
-      "goal": "Los cogollos salen de a tres: juntalos en cadena y al beat",
-      "intro": ["Briz: La feria está hecha de luz, Seh. Los puestos titilan.", "Seh: Mientras haya de a montones... de a tres y en el beat."],
-      "outro": ["Briz: Galletita y cogollo, desayuno de campeones.", "Seh: Medio holograma, pero rinde igual."],
-      "params": {"chain_beats": 6}
+      "number": 3,
+      "twist": "cadena",
+      "scene": "dusk",
+      "viaje": [0.2, 0.35],
+      "goal": "Salen de a tres: completá la galletita sin cortar la cadena y salís volando",
+      "cluster": 3,
+      "map": {"type": "bazar", "x": 4, "z": 4, "plazas": 2},
+      "camera": {"preset": "clasica", "pitch": 42, "distance": 12.5, "chase": 15, "fov": 54},
+      "feel": {"pulse": 1.2, "trauma": 1.0},
+      "skin": {"a": "#ff7ac8", "b": "#ffd23c", "pattern": "grilla", "base": "#2b1c3a", "body": "#40264d", "glow": 0.9},
+      "params": {"chain_beats": 8},
+      "intro": [
+        "Briz: La feria está hecha de luz, Seh. Los puestos titilan.",
+        "Seh: Mientras haya de a montones..."
+      ],
+      "story": [
+        {"on": "first_item", "say": ["Briz: Seguí que hay dos más pegados."]},
+        {"on": "cookie", "say": ["Seh: ¡Galletita! ¡Las piernas me van solas!", "Briz: Aprovechá, que dura ocho golpes."]},
+        {"on": "spotted", "say": ["Briz: ¡Metete entre los puestos!"]},
+        {"at": 0.45, "say": ["Seh: Le quise comprar a un puestero y lo atravesé con la mano.", "Briz: Está hecho de luz. La feria entera."]},
+        {"on": "open", "say": ["Seh: Cerró la feria. Al bondi."]}
+      ],
+      "outro": [
+        "Briz: Galletita y cogollo, desayuno de campeones.",
+        "Seh: Medio holograma, pero rinde igual."
+      ]
     },
     {
-      "number": 4, "twist": "eleccion", "scene": "dusk",
-      "goal": "El barrio se parte en dos: al final se abren DOS paradas, elegí cuál tomar",
-      "intro": ["Seh: Briz, el barrio se partió. Un lado es como siempre y el otro es todo digital.", "Briz: ¿Qué está bien y qué está mal? Lo vemos al final."],
-      "outro": ["Seh: Ya elegimos. Ahora a bancarla."]
+      "number": 4,
+      "twist": "eleccion",
+      "scene": "dusk",
+      "viaje": [0.25, 0.4],
+      "goal": "El barrio se partió en dos: del lado digital volás, pero te ven más. Al final vas a tener que elegir",
+      "map": {"type": "partido", "x": 4, "z": 4, "plazas": 4},
+      "camera": {"preset": "clasica"},
+      "feel": {"pulse": 1.0, "trauma": 1.0},
+      "skin": {"a": "#ff5a4d", "b": "#3cffd0", "pattern": "circuito", "base": "#12101f"},
+      "params": {"digital_speed": 1.12, "digital_vision": 1.25},
+      "intro": [
+        "Seh: Briz, el barrio se partió.",
+        "Briz: ¿Qué está bien y qué está mal? Lo vemos al final."
+      ],
+      "story": [
+        {"on": "side_digital", "say": ["Briz: De este lado corro como nunca.", "Seh: Y nos ven como nunca."]},
+        {"on": "side_analog", "say": ["Seh: Mirá, acá el asfalto sigue siendo asfalto.", "Briz: Más lento. Pero es nuestro."]},
+        {"at": 0.4, "say": ["Briz: ¿Y si lo digital no es tan malo?", "Seh: ¿Y si es lo que nos está comiendo el barrio?"]},
+        {"on": "last_items", "say": ["Seh: Se termina, Briz. Andá pensando para qué lado."]},
+        {"on": "open", "say": ["Briz: Verde, lo de siempre. Rojo, el atajo.", "Seh: Elegí vos. Yo te sigo."]}
+      ],
+      "outro": [
+        "Seh: Ya elegimos. Ahora a bancarla."
+      ]
     },
     {
-      "number": 5, "twist": "entregas", "scene": "day",
-      "goal": "Juntá los paquetes y mandalos desde el buzón: cuentan recién cuando los enviás",
-      "intro": ["Briz: Las cartas se volvieron paquetes de datos. Hay que mandarlos buzón por buzón.", "Seh: Postdata: que no nos agarren con ellos encima."],
-      "outro": ["Briz: Paquetes enviados. Postdata: zafamos."]
+      "number": 5,
+      "twist": "entregas",
+      "scene": "day",
+      "viaje": [0.3, 0.45],
+      "goal": "Juntá los paquetes y mandalos desde el buzón: tres o más juntos bajan el bardo",
+      "item": "paquete",
+      "map": {"type": "postdata", "x": 4, "z": 4, "plazas": 3},
+      "camera": {"preset": "clasica"},
+      "feel": {"pulse": 0.9, "trauma": 1.0},
+      "skin": {"a": "#59c8ff", "b": "#dff6ff", "pattern": "grilla"},
+      "intro": [
+        "Briz: Las cartas se volvieron paquetes. Hay que mandarlas.",
+        "Seh: Postdata: que no nos agarren con ellas encima."
+      ],
+      "story": [
+        {"on": "first_item", "say": ["Briz: Pesa y no pesa. Adentro hay algo escrito."]},
+        {"on": "delivered", "say": ["Seh: ¡Salió para arriba como un rayo!", "Briz: Algún vecino lo va a leer."]},
+        {"on": "big_delivery", "say": ["Briz: Si mandás varios juntos, la yuta se marea."]},
+        {"on": "spotted", "say": ["Seh: Con los paquetes encima no, por favor."]},
+        {"at": 0.5, "say": ["Seh: ¿Qué dicen?", "Briz: 'Si leés esto, el barrio todavía existía'."]},
+        {"on": "last_items", "say": ["Seh: ¿Quién los escribió?", "Briz: Nosotros. Mirá la letra."]},
+        {"on": "open", "say": ["Briz: Postdata: nos vamos."]}
+      ],
+      "outro": [
+        "Briz: Paquetes enviados. Postdata: zafamos."
+      ]
     },
     {
-      "number": 6, "twist": "infeccion", "scene": "day", "cops_scale": 0.8,
-      "goal": "El código corrupto crece con el compás: si te pisa, te frena y te delata",
-      "intro": ["Seh: El piso se está infectando. Es código roto, Briz, se esparce.", "Briz: Antivirulana, de una. Ni pisarlo."],
-      "outro": ["Seh: Zafamos limpitos. El barrio no tanto."],
-      "params": {"every_bars": 2, "max_zones": 6, "max_radius": 7.0, "slow": 0.6}
+      "number": 6,
+      "twist": "infeccion",
+      "scene": "dusk",
+      "viaje": [0.35, 0.5],
+      "goal": "El código corrupto nace en el centro y avanza. Fregalo con pasitos en el beat o rodealo",
+      "cops_scale": 0.8,
+      "map": {"type": "mandala", "center": 13, "street": 13, "depth": 26, "sides": 8},
+      "camera": {"preset": "alta"},
+      "feel": {"pulse": 0.8, "trauma": 1.0},
+      "skin": {"a": "#7a5cff", "b": "#35ffb0", "pattern": "mandala", "base": "#100d20", "body": "#1d1a38"},
+      "params": {"every_bars": 2, "max_zones": 7, "max_radius": 7.0, "slow": 0.6},
+      "intro": [
+        "Seh: El piso se está infectando, Briz. Se esparce.",
+        "Briz: Antivirulana, de una. A fregar."
+      ],
+      "story": [
+        {"on": "infected", "say": ["Briz: ¡Se pega! ¡Dale pasitos en el beat, como con la antivirulana!"]},
+        {"on": "cleaned", "say": ["Seh: ¡Salió! Quedó brillando.", "Briz: Mi vieja estaría orgullosa."]},
+        {"on": "spotted", "say": ["Seh: Encima la yuta. Dale la vuelta al anillo."]},
+        {"at": 0.45, "say": ["Briz: Brota del medio, Seh. Algo ahí lo está copiando.", "Seh: Entonces por el medio ni loco."]},
+        {"on": "open", "say": ["Seh: Se abrió por afuera. ¡Antes de que tape todo!"]}
+      ],
+      "outro": [
+        "Seh: Zafamos limpitos. El barrio no tanto."
+      ]
     },
     {
-      "number": 7, "twist": "jefe", "scene": "day",
-      "goal": "El Dr. Pepa custodia el sistema: sólo lo frena el humo tirado EN EL BEAT",
-      "intro": ["Briz: Ojo que viene el Dr. Pepa. Está medio hecho de glitch.", "Seh: Dicen que el humo común ni lo despeina. Hay que pegarle en el beat."],
-      "outro": ["Briz: El Dr. Pepa se quedó tosiendo... y se pixeló."],
-      "params": {"name": "DR. PEPA", "hp": 3, "scale": 1.6, "speed": 1.1, "radar_bars": 2}
+      "number": 7,
+      "twist": "jefe",
+      "scene": "dusk",
+      "viaje": [0.45, 0.55],
+      "goal": "Ganale al Dr. Pepa: sólo le duele el humo tirado EN EL BEAT",
+      "cops": [1, 2, 2, 3],
+      "cars_per_heat": [0, 0, 0, 0],
+      "map": {"type": "arena", "radius": 48},
+      "camera": {"preset": "arena"},
+      "feel": {"pulse": 1.3, "trauma": 1.2},
+      "skin": {"a": "#ff3c6e", "b": "#ffb03c", "pattern": "mandala", "base": "#1a0d16", "body": "#33172a"},
+      "params": {"name": "DR. PEPA", "hp": 3, "scale": 1.6, "speed": 1.1, "radar_bars": 2, "enter_bars": 4, "shield_bars": 6},
+      "intro": [
+        "Briz: Ojo que viene el Dr. Pepa. Está medio hecho de glitch.",
+        "Seh: Dicen que el humo común ni lo despeina. Hay que pegarle en el beat."
+      ],
+      "story": [
+        {"on": "boss_enter", "say": ["Seh: Ahí está. Mitad chancho, mitad error.", "Briz: Humo común ni lo despeina. Esperá el beat."]},
+        {"on": "boss_hit_1", "say": ["Briz: ¡Le entró! Se está pixelando.", "Seh: Se cubre un rato. Juntá y volvé."]},
+        {"on": "boss_hit_2", "say": ["Seh: Una más, Doc. Una más."]},
+        {"on": "boss_down", "say": ["Briz: Antes de caer dijo un nombre. ¿Escuchaste?", "Seh: 'Cobani'. No me gustó."]}
+      ],
+      "outro": [
+        "Briz: El Dr. Pepa se quedó tosiendo... y se pixeló."
+      ]
     },
     {
-      "number": 8, "twist": "olfato", "scene": "dusk",
-      "goal": "Dejás un rastro de datos: los polis lo siguen. Escondete o envolvete en humo para cortarlo",
-      "intro": ["Seh: Esto está alto rancio: dejamos una estela que se ve a dos cuadras.", "Briz: Entonces humo y escondite, todo el tiempo."],
-      "outro": ["Seh: Ni el rastreador más fino nos encontró."],
-      "params": {"every_bars": 1, "radius": 36.0}
+      "number": 8,
+      "twist": "olfato",
+      "scene": "dusk",
+      "viaje": [0.5, 0.55],
+      "goal": "Dejás un rastro y los polis lo siguen. Cortalo con humo o escondiéndote",
+      "map": {"type": "circuito", "x": 5, "z": 5, "street": 8, "plazas": 5, "closed": 9, "min_exits": 2},
+      "camera": {"preset": "clasica", "ahead": 0.55, "distance": 12, "chase": 15.5},
+      "feel": {"pulse": 0.9, "trauma": 1.0},
+      "skin": {"a": "#9dff3c", "b": "#3c8cff", "pattern": "circuito", "base": "#0c1410", "body": "#16241c"},
+      "params": {"every_bars": 1, "radius": 12.0, "life": 14.0},
+      "intro": [
+        "Seh: Dejamos una estela que se ve a dos cuadras.",
+        "Briz: Entonces humo y escondite, todo el tiempo."
+      ],
+      "story": [
+        {"on": "first_item", "say": ["Briz: Estamos alto rancio, mirá lo que dejamos en el piso."]},
+        {"on": "sniffed", "say": ["Seh: ¡Nos huelen! Siguen la estela.", "Briz: Humo encima del rastro y lo cortás."]},
+        {"on": "lost_them", "say": ["Briz: Perdieron el olor."]},
+        {"at": 0.22, "say": ["Seh: Pará un segundo acá adentro. Respirá."]},
+        {"at": 0.45, "say": ["Briz: Cada vuelta que damos, el barrio es más placa y menos barrio."]},
+        {"at": 0.64, "say": ["Seh: ¿Y si el rastro no es olor? ¿Y si es lo que se acuerda de nosotros?", "Briz: Estás re fumado."]},
+        {"on": "open", "say": ["Seh: Salida. Y que huelan esto."]}
+      ],
+      "outro": [
+        "Seh: Ni el rastreador más fino nos encontró."
+      ]
     },
     {
-      "number": 9, "twist": "gloria", "scene": "dusk", "cops_scale": 1.3, "start_heat": 2,
-      "goal": "Cierre del lado A: toda la yuta en la autopista y el barrio desarmándose",
-      "intro": ["Briz: Último tema del lado A. El barrio ya no aguanta, se está cayendo a pedazos.", "Seh: Gloria o nada."],
-      "outro": ["Briz: ¡El piso se rompe, Seh!", "Seh: Agarrate que nos caemos."],
-      "outro_bien": ["Seh: Elegimos bien y el barrio nos banca hasta el final.", "Briz: ¡El piso se rompe! Agarrate que nos caemos."],
-      "outro_mal": ["Seh: Elegimos el camino corto... y ahora el barrio entero nos borra.", "Briz: ¡El piso se rompe! Agarrate que nos caemos."]
+      "number": 9,
+      "twist": "gloria",
+      "scene": "dusk",
+      "viaje": [0.5, 0.75],
+      "goal": "Corré para adelante: atrás tuyo el barrio se cae a pedazos",
+      "cops_scale": 1.0,
+      "start_heat": 1.5,
+      "map": {"type": "autopista", "x": 2, "z": 8, "plazas": 0},
+      "camera": {"preset": "riel"},
+      "feel": {"pulse": 1.4, "trauma": 1.0},
+      "skin": {"a": "#ffd23c", "b": "#ff3cac", "pattern": "flechas", "base": "#1a1024", "body": "#2a1a3a"},
+      "intro": [
+        "Briz: Último tema del lado A. El barrio ya no aguanta, se está cayendo a pedazos.",
+        "Seh: Gloria o nada."
+      ],
+      "story": [
+        {"at": 0.04, "say": ["Briz: ¿Esa gente está alentando?", "Seh: Son los vecinos. O lo que queda de ellos."]},
+        {"on": "sinking", "say": ["Seh: ¡El barrio se cae! ¡Atrás no hay nada!"]},
+        {"on": "drop", "say": ["Briz: ¡AHORA! ¡Con el tema!"]},
+        {"on": "dodge", "say": ["Seh: ¡Gloria!"]},
+        {"on": "half_items", "say": ["Briz: ¿Qué hay del otro lado, Seh?", "Seh: El lado B."]},
+        {"on": "last_items", "say": ["Seh: Ya casi. Escuchá cómo gritan."]},
+        {"on": "open", "say": ["Briz: ¡Ahí está la última parada del barrio!"]}
+      ],
+      "outro": [
+        "Briz: ¡El piso se rompe, Seh!",
+        "Seh: Agarrate que nos caemos."
+      ],
+      "outro_bien": [
+        "Seh: Elegimos bien y el barrio nos banca hasta el final.",
+        "Briz: ¡El piso se rompe! Agarrate que nos caemos."
+      ],
+      "outro_mal": [
+        "Seh: Elegimos el camino corto... y ahora el barrio entero nos borra.",
+        "Briz: ¡El piso se rompe! Agarrate que nos caemos."
+      ]
     },
     {
-      "number": 10, "twist": "sin_polis", "scene": "psico", "no_cops": true,
-      "goal": "Interludio: estás cayendo entre dos mundos. No hay polis: juntá todo al ritmo y llegá al bondi",
-      "intro": ["Seh: ¿Dónde estamos? ¿Dónde se metió la yuta?", "Briz: Piú avanti. Disfrutá el viaje."],
-      "outro": ["Seh: Qué viaje... Estamos adentro, Briz. Arranca el lado B."]
+      "number": 10,
+      "twist": "sin_polis",
+      "scene": "psico",
+      "viaje": [0.8, 0.95],
+      "goal": "Estás cayendo entre dos mundos. Seguí los aros y saltá con los pasitos",
+      "no_cops": true,
+      "map": {"type": "llanura", "x": 4, "z": 4, "plazas": 3},
+      "camera": {"preset": "clasica", "distance": 13, "chase": 13, "pitch": 32, "fov": 56},
+      "feel": {"pulse": 1.5, "trauma": 0.0},
+      "skin": {"a": "#ff3cf0", "b": "#3cf0ff", "pattern": "pixeles", "hue_spin": 0.06, "base": "#140a28", "body": "#2a1a50"},
+      "params": {"gravity": 0.4, "hop": 5.5},
+      "intro": [
+        "Seh: ¿Dónde estamos? ¿Dónde se metió la yuta?",
+        "Briz: Piú avanti. Disfrutá el viaje."
+      ],
+      "story": [
+        {"on": "rings", "say": ["Briz: ¡Los aros suenan con el tema!", "Seh: Seguilos. Nos están llevando."]},
+        {"at": 0.3, "say": ["Seh: No peso nada, Briz.", "Briz: Nadie nos corre. ¿Hace cuánto no pasaba?"]},
+        {"at": 0.6, "say": ["Seh: Abajo veo el barrio. Chiquito, como una captura."]},
+        {"on": "open", "say": ["Briz: Última puerta. Del otro lado es la red."]}
+      ],
+      "outro": [
+        "Seh: Qué viaje... Estamos adentro, Briz. Arranca el lado B."
+      ]
     },
     {
-      "number": 11, "twist": "zen", "scene": "dusk",
-      "goal": "Moviéndote con pasitos en el beat casi no te ven",
-      "intro": ["Briz: Esto flota sobre la nada. Respirá con el tema.", "Seh: Pasito, pasito... y no existimos."],
-      "outro": ["Briz: Ni se enteraron que pasamos."],
-      "params": {"rhythm_vision": 0.35}
+      "number": 11,
+      "twist": "zen",
+      "scene": "red",
+      "viaje": [0.7, 0.75],
+      "goal": "Pasitos en el beat: casi no te ven, y el mundo se aclara",
+      "map": {"type": "orilla", "x": 4, "z": 3, "plazas": 0},
+      "camera": {"preset": "lejana"},
+      "feel": {"pulse": 0.5, "trauma": 0.4},
+      "skin": {"a": "#5cffe0", "b": "#7a8cff", "pattern": "agua", "base": "#081420", "body": "#14303c"},
+      "params": {"rhythm_vision": 0.35},
+      "intro": [
+        "Briz: Esto flota sobre la nada. Respirá con el tema.",
+        "Seh: Pasito, pasito... y no existimos."
+      ],
+      "story": [
+        {"on": "first_item", "say": ["Briz: Despacio. Acá el que corre se hunde."]},
+        {"on": "zen", "say": ["Seh: ...", "Briz: Ahí está. Ni nosotros nos vemos."]},
+        {"on": "spotted", "say": ["Briz: Perdiste el ritmo. Respirá y volvé a entrar."]},
+        {"at": 0.5, "say": ["Seh: Si nos quedáramos acá...", "Briz: El barrio no se arregla solo, Seh."]},
+        {"on": "open", "say": ["Briz: Se terminó la calma. Guardate un poco."]}
+      ],
+      "outro": [
+        "Briz: Ni se enteraron que pasamos."
+      ]
     },
     {
-      "number": 12, "twist": "seca", "scene": "day",
-      "goal": "Los cogollos se secan si tardás: agarralos antes de que pierdan el color",
-      "intro": ["Seh: Acá adentro está todo seco, Briz. Sin color.", "Briz: Lo que aparece hay que agarrarlo ya, antes de que se apague."],
-      "outro": ["Seh: Rescatamos lo que pudimos. Y volvió el color."],
-      "params": {"dry_beats": 24}
+      "number": 12,
+      "twist": "seca",
+      "scene": "dusk",
+      "viaje": [0.75, 0.8],
+      "goal": "Todo se seca si tardás. Aguantá la seca: al final llueve",
+      "rain": 6,
+      "cops": [4, 5, 7, 8],
+      "map": {"type": "llanura", "x": 5, "z": 5, "plazas": 3},
+      "camera": {"preset": "alta"},
+      "feel": {"pulse": 0.8, "trauma": 1.0},
+      "skin": {"a": "#ffb45c", "b": "#5cff7a", "pattern": "pixeles", "base": "#2a2018", "body": "#4a3a28"},
+      "params": {"dry_beats": 26},
+      "intro": [
+        "Seh: Acá adentro está todo seco, Briz. Sin color.",
+        "Briz: Lo que aparece hay que agarrarlo ya."
+      ],
+      "story": [
+        {"on": "first_item", "say": ["Seh: Cada vez que agarrás uno vuelve un poquito de color."]},
+        {"on": "dried", "say": ["Briz: Llegamos tarde a ese. Se apagó."]},
+        {"on": "spotted", "say": ["Seh: En este desierto no hay dónde meterse."]},
+        {"at": 0.35, "say": ["Briz: ¿Qué es esto?", "Seh: Lo que queda cuando nadie riega."]},
+        {"at": 0.68, "say": ["Briz: No doy más de la sed.", "Seh: Esperá. Olé. Se viene algo."]},
+        {"on": "rain", "say": ["Seh: ¡LLUEVE, BRIZ! ¡LLUEVE COGOLLO!"]},
+        {"on": "open", "say": ["Briz: Con los bolsillos llenos. Vamos."]}
+      ],
+      "outro": [
+        "Seh: Y volvió el color.",
+        "Briz: Llovió para nosotros."
+      ]
     },
     {
-      "number": 13, "twist": "adivina", "scene": "day", "cops_scale": 1.2,
-      "goal": "Los polis marcan hacia dónde van: adiviná su camino y pasá por el costado",
-      "intro": ["Briz: Esto es un laberinto de código. Y los polis son programas, siempre igual.", "Seh: El que adivina, gana. Mirá las marcas en el piso."],
-      "outro": ["Briz: Los leímos como un libro."]
+      "number": 13,
+      "twist": "adivina",
+      "scene": "red",
+      "viaje": [0.82, 0.88],
+      "goal": "Los polis marcan adónde van. Pasales cerca sin que te vean: adivinaste",
+      "cops_scale": 1.2,
+      "cops": [6, 7, 8, 9],
+      "cars_per_heat": [0, 0, 0, 1],
+      "map": {"type": "laberinto", "x": 5, "z": 5, "street": 11, "plazas": 5, "closed": 18, "gates": 5, "min_exits": 1},
+      "camera": {"preset": "alta", "pitch": 58, "fov": 60},
+      "feel": {"pulse": 0.9, "trauma": 1.0},
+      "skin": {"a": "#3cff7a", "b": "#c8ff3c", "pattern": "codigo", "base": "#04100a", "body": "#08180f"},
+      "params": {"open_at": 0.5},
+      "intro": [
+        "Briz: Esto es un laberinto de código. Y los polis son programas, siempre igual.",
+        "Seh: El que adivina, gana. Mirá las marcas en el piso."
+      ],
+      "story": [
+        {"on": "guessed", "say": ["Briz: ¡Le pasaste por al lado!", "Seh: Son programas. Miran donde les dijeron."]},
+        {"on": "spotted", "say": ["Briz: Ese no lo adivinaste."]},
+        {"at": 0.3, "say": ["Seh: Las paredes están escritas. Leé.", "Briz: Son nombres. Está el tuyo. Está el mío."]},
+        {"on": "gates", "say": ["Seh: ¡Se abrió el laberinto! Cortá camino."]},
+        {"on": "last_items", "say": ["Briz: Todos los caminos apuntan al mismo lado.", "Seh: Al que escribió esto."]},
+        {"on": "open", "say": ["Seh: Por ahí. Adiviná quién nos espera."]}
+      ],
+      "outro": [
+        "Briz: Los leímos como un libro."
+      ]
     },
     {
-      "number": 14, "twist": "botin", "scene": "night",
-      "goal": "Cada alhaja que cargás te hace más lento y más buscado",
-      "intro": ["Seh: Un palacio de cristal. Mirá todo lo que brilla.", "Briz: Agarrá, pero cuanto más cargás, más pesás."],
-      "outro": ["Seh: Salimos cargados de alhajas."],
-      "params": {"slow_each": 0.025, "min_speed": 0.7, "heat_each": 0.05}
+      "number": 14,
+      "twist": "botin",
+      "scene": "red",
+      "viaje": [0.85, 0.88],
+      "goal": "Cada alhaja pesa. Y cada tres suena una alarma: rajá",
+      "item": "alhaja",
+      "cops": [5, 6, 8, 9],
+      "map": {"type": "cristal", "x": 4, "z": 4, "plazas": 3},
+      "camera": {"preset": "baja"},
+      "feel": {"pulse": 1.0, "trauma": 1.0},
+      "skin": {"a": "#b98cff", "b": "#ffd97a", "pattern": "cristal", "base": "#120c22", "body": "#2c2050"},
+      "params": {"slow_each": 0.025, "min_speed": 0.72, "heat_each": 0.05, "alarm_every": 3},
+      "intro": [
+        "Seh: Un palacio de cristal. Mirá todo lo que brilla.",
+        "Briz: Agarrá, pero cuanto más cargás, más pesás."
+      ],
+      "story": [
+        {"on": "first_item", "say": ["Seh: Brilla de verdad. Esta es para la vieja."]},
+        {"on": "alarm", "say": ["Briz: ¡Sonó! ¡Vienen todos para acá!"]},
+        {"on": "half_items", "say": ["Briz: Estás caminando como un ropero.", "Seh: Un ropero con alhajas."]},
+        {"on": "spotted", "say": ["Seh: ¡No suelto nada!"]},
+        {"at": 0.7, "say": ["Briz: ¿De quién era todo esto?", "Seh: De los que no pudieron salir."]},
+        {"on": "open", "say": ["Briz: Pesados y brillando. Discretísimos."]}
+      ],
+      "outro": [
+        "Seh: Salimos cargados de alhajas."
+      ]
     },
     {
-      "number": 15, "twist": "vela", "scene": "night",
-      "goal": "El velón se consume: te alumbra el camino pero también te delata",
-      "intro": ["Briz: Acá no hay ni un píxel de luz. Prendé el velón.", "Seh: Una llama de verdad en medio de todo esto. Cuanto más brilla, más nos ven."],
-      "outro": ["Briz: Se apagó justo al subir."],
-      "params": {"burn_seconds": 40.0, "refill": 0.45}
+      "number": 15,
+      "twist": "vela",
+      "scene": "night",
+      "viaje": [0.88, 0.92],
+      "goal": "El velón te alumbra y te delata. Buscá los repuestos antes de quedarte a oscuras",
+      "cops": [5, 6, 8, 9],
+      "cars_per_heat": [0, 0, 0, 1],
+      "map": {"type": "circuito", "x": 4, "z": 4, "street": 7.5, "plazas": 4, "closed": 5, "min_exits": 2},
+      "camera": {"preset": "baja"},
+      "feel": {"pulse": 0.7, "trauma": 0.9},
+      "skin": {"a": "#ff8c3c", "b": "#4d3cff", "pattern": "circuito", "base": "#07070f", "body": "#101020"},
+      "params": {"burn_seconds": 42.0, "refill": 0.3, "spares": 5, "spare_bars": 16, "glow": 0.3},
+      "intro": [
+        "Briz: Acá no hay ni un píxel de luz. Prendé el velón.",
+        "Seh: Una llama de verdad en medio de todo esto. Cuanto más brilla, más nos ven."
+      ],
+      "story": [
+        {"on": "dim", "say": ["Briz: Se apaga, Seh. No veo mis manos.", "Seh: Ellos tampoco. Buscá otro velón."]},
+        {"on": "spare", "say": ["Seh: Alguien los dejó para nosotros."]},
+        {"on": "spotted", "say": ["Briz: ¡La llama! ¡Nos vieron por la llama!"]},
+        {"at": 0.38, "say": ["Briz: Mi abuela prendía uno cuando alguien no volvía."]},
+        {"at": 0.6, "say": ["Seh: Entonces alguien prendió estos por nosotros."]},
+        {"on": "open", "say": ["Briz: Una luz que no es nuestra. Ahí."]}
+      ],
+      "outro": [
+        "Briz: Se apagó justo al subir."
+      ]
     },
     {
-      "number": 16, "twist": "maraton", "scene": "day", "blocks": 6,
-      "goal": "Un bucle infinito: maratón entera, pero el aguante se recupera rápido",
-      "intro": ["Seh: Este camino vuelve sobre sí mismo, Briz. Y en el horizonte hay sirenas.", "Briz: Un miligramo de paciencia. Al final de la vuelta está él."],
-      "outro": ["Seh: Maratón terminada. Escuchá... ya llegamos."],
-      "params": {"regen": 1.6}
+      "number": 16,
+      "twist": "maraton",
+      "scene": "red",
+      "viaje": [0.9, 0.97],
+      "goal": "Un bucle: en cada vuelta hay más láseres. Pasan abiertos en los beats 1 y 2",
+      "cops": [5, 6, 8, 10],
+      "map": {"type": "anillo", "x": 2, "z": 6, "plazas": 0},
+      "camera": {"preset": "clasica", "ahead": 0.6, "distance": 13, "chase": 16, "pitch": 34, "fov": 54},
+      "feel": {"pulse": 1.0, "trauma": 1.0},
+      "skin": {"a": "#3cb4ff", "b": "#ff3c3c", "pattern": "flechas", "base": "#080c1a", "body": "#0e1830", "siren": 0.1},
+      "params": {"regen": 1.6},
+      "intro": [
+        "Seh: Este camino vuelve sobre sí mismo, Briz.",
+        "Briz: Al final de la vuelta está él."
+      ],
+      "story": [
+        {"on": "laser", "say": ["Briz: ¡Uno, dos, pasás! ¡Tres, cuatro, te cocina!"]},
+        {"on": "lap_1", "say": ["Seh: Ya pasamos por acá.", "Briz: Sí. Pero antes no había sirenas en el cielo."]},
+        {"on": "lap_2", "say": ["Seh: Es la misma vuelta otra vez.", "Briz: No. Somos nosotros los que cambiamos."]},
+        {"on": "lap_3", "say": ["Briz: Cada vuelta está más cerca. Él nos está enroscando."]},
+        {"on": "spotted", "say": ["Seh: ¡No frenes, que es un círculo!"]},
+        {"at": 0.55, "say": ["Seh: ¿Y si no hay salida?", "Briz: Un miligramo de paciencia. El tema termina."]},
+        {"on": "open", "say": ["Seh: Se cortó el bucle. Es una invitación."]}
+      ],
+      "outro": [
+        "Seh: Maratón terminada. Escuchá... ya llegamos."
+      ]
     },
     {
-      "number": 17, "twist": "jefe", "scene": "night", "start_heat": 1,
-      "goal": "Estás en el universo del Inspector Cobani: humo EN EL BEAT o no lo parás",
-      "intro": ["Briz: Todo esto es de él. La placa, las sirenas, el ojo en el cielo.", "Seh: El Inspector Cobani. Cinco bolas al ritmo y se le cae el universo."],
-      "outro": ["Seh: ¡Se rompe todo, Briz!", "Briz: Sin Cobani no hay viaje. Rajemos a casa."],
-      "params": {"name": "INSPECTOR COBANI", "hp": 5, "scale": 1.75, "speed": 1.18, "radar_bars": 1}
+      "number": 17,
+      "twist": "jefe",
+      "scene": "red",
+      "viaje": [1.0, 1.0],
+      "goal": "El universo de Cobani. Cinco bolas de humo EN EL BEAT y se le cae encima",
+      "cops": [2, 3, 4, 4],
+      "cars_per_heat": [0, 0, 0, 1],
+      "start_heat": 1,
+      "map": {"type": "cobani", "radius": 54},
+      "camera": {"preset": "arena", "pitch": 24, "fov": 62},
+      "feel": {"pulse": 1.3, "trauma": 1.3},
+      "skin": {"a": "#ff2038", "b": "#2a50ff", "pattern": "placa", "base": "#0a0612", "body": "#180d24", "siren": 0.5, "eye": 1.0},
+      "params": {"name": "INSPECTOR COBANI", "hp": 5, "scale": 1.75, "speed": 1.15, "radar_bars": 2, "enter_bars": 3, "shield_bars": 5},
+      "intro": [
+        "Briz: Todo esto es de él. La placa, las sirenas, el ojo.",
+        "Seh: Cinco bolas al ritmo y se le cae el universo."
+      ],
+      "story": [
+        {"on": "boss_enter", "say": ["Seh: Cobani.", "Briz: No mires el ojo. Mirá el beat."]},
+        {"on": "boss_hit_1", "say": ["Seh: ¡Sangra píxeles!", "Briz: Cuando tire la onda, pasito."]},
+        {"on": "boss_hit_2", "say": ["Briz: El ojo parpadeó. Le dolió."]},
+        {"on": "boss_hit_3", "say": ["Seh: Todo el barrio estaba acá adentro. Él lo fue borrando."]},
+        {"on": "boss_hit_4", "say": ["Briz: ¡Una más! ¡Por los vecinos!", "Seh: ¡Por la parada de la esquina!"]},
+        {"on": "boss_down", "say": ["Seh: ..."]},
+        {"on": "open", "say": ["Briz: Escuchá. No hay sirenas.", "Seh: Hay un lowrider con las llaves puestas. A casa."]}
+      ],
+      "outro": [
+        "Seh: Se rompió todo, Briz.",
+        "Briz: Sin Cobani no hay viaje. Rajemos a casa."
+      ]
     },
     {
-      "number": 18, "twist": "lowrider", "scene": "night", "cars": 2,
-      "goal": "La vuelta a casa: cada pasito en el beat te hace rebotar. Muchos patrulleros",
-      "intro": ["Briz: Bajale el chasis y subile al tema. Nos vamos a casa.", "Seh: Cuanto más cerca, más se apaga todo esto."],
-      "outro": ["Briz: Garaje. Casa. Asfalto de verdad.", "Seh: Se fue el viaje."],
-      "params": {"hop": 6.5}
+      "number": 18,
+      "twist": "lowrider",
+      "scene": "dusk",
+      "viaje": [0.65, 0.0],
+      "goal": "A casa en lowrider. Sprint en el beat = salto. Cuanto más cerca, menos viaje",
+      "cops": [0, 0, 0, 0],
+      "cars_per_heat": [0, 0, 0, 0],
+      "map": {"type": "casa", "x": 3, "z": 10, "street": 20, "plazas": 6, "agent_radius": 1.5, "garage": true},
+      "camera": {"preset": "persecucion", "ahead": 0.35},
+      "feel": {"pulse": 1.2, "trauma": 1.0},
+      "skin": {"a": "#ff5ce0", "b": "#3ce0ff", "pattern": "flechas", "base": "#160e28", "body": "#241a40"},
+      "params": {"hop": 6.5, "hazards": 0.45, "gates": [7, 5, 3]},
+      "intro": [
+        "Briz: Bajale el chasis y subile al tema.",
+        "Seh: Nos vamos a casa."
+      ],
+      "story": [
+        {"on": "chasers", "say": ["Seh: Nos siguen. Tirales humo por el caño."]},
+        {"on": "jump", "say": ["Briz: ¡Saltó! ¡Este fierro salta!"]},
+        {"on": "zone_1", "say": ["Briz: Un control menos. ¿Viste? Eso es asfalto."]},
+        {"on": "zone_2", "say": ["Seh: Mirá. Una casa. Una casa de verdad.", "Briz: Se está yendo el viaje."]},
+        {"on": "zone_3", "say": ["Briz: Ya conozco esta esquina."]},
+        {"on": "last_items", "say": ["Seh: Se van quedando atrás."]},
+        {"on": "open", "say": ["Briz: La luz del garaje está prendida.", "Seh: La dejamos prendida nosotros."]}
+      ],
+      "outro": [
+        "Briz: Garaje. Casa. Asfalto de verdad.",
+        "Seh: Se fue el viaje."
+      ]
     },
     {
-      "number": 19, "twist": "epilogo", "scene": "dusk", "no_cops": true,
-      "goal": "Epílogo: estás en casa. Sin polis ni apuro: juntá los recuerdos del disco",
-      "intro": ["Seh: El tiempo pasa, Briz.", "Briz: Y nosotros seguimos acá. Demos una última vuelta por el barrio."],
-      "outro": ["Seh: Gracias por bancarnos todo el viaje.", "Briz: ERROR 404: polis no encontrados."]
+      "number": 19,
+      "twist": "epilogo",
+      "scene": "dusk",
+      "viaje": [0.3, 0.0],
+      "goal": "Estás en casa. Sin polis ni apuro: juntá los recuerdos del disco",
+      "item": "recuerdo",
+      "cogollos": 18,
+      "no_cops": true,
+      "map": {"type": "barrio", "x": 3, "z": 3, "garage": true},
+      "camera": {"preset": "lejana"},
+      "feel": {"pulse": 0.7, "trauma": 0.0},
+      "skin": {"a": "#ffcf8c", "b": "#8cc8ff", "pattern": "grilla", "glow": 0.8},
+      "params": {"echoes": 9, "memories": ["Seh: Acá empezó todo. Creíamos que era el calor.", "Briz: Apagamos un barrio entero con humo.", "Seh: Todavía tengo migas de luz.", "Briz: Elegimos. Con eso alcanza.", "Seh: Al final los paquetes llegaron. Nos llegaron a nosotros.", "Briz: Fregamos el piso de un universo.", "Seh: Pobre Doc. ¿Seguirá durmiendo?", "Briz: Estuvimos una semana oliendo a eso.", "Seh: Y los vecinos gritando. Eso no me lo olvido.", "Briz: Cuando caímos y no nos corría nadie.", "Seh: A veces todavía escucho ese silencio.", "Briz: Y llovió, Seh. Llovió.", "Seh: Nuestros nombres siguen escritos en alguna pared.", "Briz: La vieja no se saca el collar.", "Seh: Le prendí un velón a los que no volvieron.", "Briz: Vueltas y vueltas. Y acá estamos.", "Seh: Miró para otro lado un segundo. Con eso alcanzó.", "Briz: El lowrider sigue en el garaje. No arranca más."]},
+      "intro": [
+        "Seh: El tiempo pasa, Briz.",
+        "Briz: Y nosotros seguimos acá. Demos una última vuelta por el barrio."
+      ],
+      "story": [
+        {"on": "echo", "say": ["Briz: Otro que se apaga. Dejalo ir."]},
+        {"at": 0.9, "say": ["Seh: ¿Escuchás?", "Briz: No. Nada. Qué lindo."]},
+        {"on": "open", "say": ["Seh: Vamos adentro, Briz."]}
+      ],
+      "outro": [
+        "Seh: Gracias por bancarnos todo el viaje.",
+        "Briz: ERROR 404: polis no encontrados."
+      ]
     }
   ]
 }

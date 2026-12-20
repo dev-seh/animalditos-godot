@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cvqj62f06od3t"
 path.s3tc="res://.godot/imported/anim_Run_0.png-efe71c088a46e3ed8436a1008c523975.s3tc.ctex"
+path.etc2="res://.godot/imported/anim_Run_0.png-efe71c088a46e3ed8436a1008c523975.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/briz/anim_Run_0.png"
-dest_files=["res://.godot/imported/anim_Run_0.png-efe71c088a46e3ed8436a1008c523975.s3tc.ctex"]
+dest_files=["res://.godot/imported/anim_Run_0.png-efe71c088a46e3ed8436a1008c523975.s3tc.ctex", "res://.godot/imported/anim_Run_0.png-efe71c088a46e3ed8436a1008c523975.etc2.ctex"]
 
 [params]
 

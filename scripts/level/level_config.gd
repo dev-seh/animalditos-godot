@@ -12,7 +12,10 @@ const SECONDS_PER_COGOLLO := 14.0
 
 var number: int = 1             ## 1..19
 var track: Dictionary
-var blocks: int = 4
+var blocks_x: int = 4
+var blocks_z: int = 4
+var blocks: int:                ## lado más largo del mapa, en cuadras
+	get: return maxi(blocks_x, blocks_z)
 var level_seed: int = 7
 var plaza_count: int = 3
 var cops_per_heat: Array[int] = [5, 7, 9, 12]
@@ -28,6 +31,15 @@ var no_cops: bool = false
 var start_heat: float = 0.0
 var cluster: int = 1            ## los cogollos salen de a `cluster`
 var params: Dictionary = {}
+## --- diseño por tema (docs/niveles.md §6) ---
+var map: Dictionary = {}        ## type, x, z, street, closed, ... (LevelBuilder)
+var camera: Dictionary = {}     ## preset + ajustes (FollowCamera)
+var feel: Dictionary = {}       ## pulse, trauma
+var skin: Dictionary = {}       ## paleta y dibujo del piso (WorldSkin)
+var viaje := Vector2.ZERO       ## viaje al empezar y al terminar el tema (0..1)
+var story: Array = []           ## momentos de la historia (StoryDirector)
+var item: StringName = &"cogollo"   ## qué se junta: cogollo | paquete | alhaja | recuerdo
+var rain: int = 0               ## los últimos N caen todos juntos (lluvia de cogollos)
 var intro_lines: PackedStringArray
 var outro_lines: PackedStringArray
 
@@ -74,7 +86,8 @@ static func for_level(n: int) -> LevelConfig:
 	var total := maxi(count(), 1)
 	var k := clampf(float(n - 1) / maxf(total - 1, 1), 0.0, 1.0)  # 0 = primer tema, 1 = último
 	c.level_seed = 1000 + n * 37
-	c.blocks = 3 if n <= 2 else (4 if k < 0.6 else 5)
+	c.blocks_x = 3 if n <= 2 else (4 if k < 0.6 else 5)
+	c.blocks_z = c.blocks_x
 	c.plaza_count = 2 if c.blocks == 3 else (3 if c.blocks == 4 else 5)
 	var base := 2 + roundi(k * 6.0)                       # 2..8 polis al arrancar
 	c.cops_per_heat = [base, base + 2, base + 4, base + 6]
@@ -85,7 +98,7 @@ static func for_level(n: int) -> LevelConfig:
 	var bpm := float(c.track.get("bpm", 95.0))
 	c.cogollos = cogollo_count(dur)
 	c._apply_level_data(level_data(n))
-	c.spawn_times = schedule(dur, c.cogollos, intro_seconds(bpm) + float(c.track.get("beat_offset", 0.0)), c.cluster)
+	c.spawn_times = schedule(dur, c.cogollos, intro_seconds(bpm) + float(c.track.get("beat_offset", 0.0)), c.cluster, c.rain)
 	return c
 
 ## Pisa lo calculado con lo que diga data/levels.json para este tema.
@@ -99,15 +112,30 @@ func _apply_level_data(d: Dictionary) -> void:
 	params = d.get("params", {})
 	intro_lines = PackedStringArray(d.get("intro", []))
 	outro_lines = PackedStringArray(d.get("outro", []))
-	if d.has("blocks"):
-		blocks = int(d.blocks)
-		plaza_count = clampi(blocks, 2, 8)
+	map = d.get("map", {})
+	camera = d.get("camera", {})
+	feel = d.get("feel", {})
+	skin = d.get("skin", {})
+	story = d.get("story", [])
+	item = StringName(d.get("item", "cogollo"))
+	rain = int(d.get("rain", 0))
+	var v: Array = d.get("viaje", [0.0, 0.0])
+	viaje = Vector2(v[0], v[1])
+	blocks_x = int(map.get("x", blocks_x))
+	blocks_z = int(map.get("z", blocks_z))
+	plaza_count = int(map.get("plazas", plaza_count))
+	if d.has("cops"):  # cuántos polis por estrella, a mano
+		for i in cops_per_heat.size():
+			cops_per_heat[i] = int(d.cops[i])
 	if d.has("cogollos"):
 		cogollos = int(d.cogollos)
 	if d.has("cops_scale"):
 		var sc := float(d.cops_scale)
 		for i in cops_per_heat.size():
 			cops_per_heat[i] = maxi(roundi(cops_per_heat[i] * sc), 1)
+	if d.has("cars_per_heat"):
+		for i in cars_per_heat.size():
+			cars_per_heat[i] = int(d.cars_per_heat[i])
 	if d.has("cars"):
 		var extra := int(d.cars)
 		for i in cars_per_heat.size():
@@ -115,6 +143,16 @@ func _apply_level_data(d: Dictionary) -> void:
 	if no_cops:
 		cops_per_heat = [0, 0, 0, 0]
 		cars_per_heat = [0, 0, 0, 0]
+
+const ITEMS := {
+	&"cogollo": ["cogollo", "cogollos", "Juntá los cogollos"],
+	&"paquete": ["paquete", "paquetes", "Juntá los paquetes"],
+	&"alhaja": ["alhaja", "alhajas", "Juntá las alhajas"],
+	&"recuerdo": ["recuerdo", "recuerdos", "Juntá los recuerdos"],
+}
+
+func item_text(i: int) -> String:
+	return ITEMS.get(item, ITEMS[&"cogollo"])[i]
 
 static func intro_seconds(bpm: float) -> float:
 	return INTRO_BEATS * 60.0 / maxf(bpm, 30.0)
@@ -124,13 +162,15 @@ static func cogollo_count(duration: float) -> int:
 
 ## Los dos primeros salen juntos al largar; el resto se reparte parejo hasta OPEN_AT del tema.
 ## Ir rápido no sirve de mucho: el último cogollo no existe antes de ese momento.
+## rain > 0: los últimos N salen todos juntos al final (después de la seca, llueve).
 ## cluster > 1: salen de a grupos (cada grupo toma el horario de su último integrante).
-static func schedule(duration: float, n: int, intro: float, cluster: int = 1) -> PackedFloat32Array:
+static func schedule(duration: float, n: int, intro: float, cluster: int = 1, rain: int = 0) -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	var last := maxf(duration * OPEN_AT, intro + 1.0)
-	var spacing := (last - intro) / maxf(n - 2, 1)
+	var steps := maxf(n - 2 - maxi(rain - 1, 0), 1)
+	var spacing := (last - intro) / steps
 	for i in n:
-		out.append(intro if i < 2 else intro + (i - 1) * spacing)
+		out.append(intro if i < 2 else minf(intro + (i - 1) * spacing, last))
 	out[n - 1] = last
 	if cluster > 1:
 		for i in n:

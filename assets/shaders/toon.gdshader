@@ -2,13 +2,13 @@
 shader_type spatial;
 render_mode cull_back, specular_disabled;
 
-uniform sampler2D albedo_texture : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D albedo_texture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 albedo_color : source_color = vec4(1.0);
 uniform bool use_texture = true;
 uniform vec4 shadow_tint : source_color = vec4(0.32, 0.3, 0.45, 1.0);
 uniform float bands : hint_range(1.0, 5.0, 1.0) = 2.0;
 uniform float band_softness : hint_range(0.0, 0.2) = 0.03;
-uniform float rim_strength : hint_range(0.0, 1.0) = 0.15;
+uniform float rim_strength : hint_range(0.0, 1.0) = 0.3;
 uniform float rim_width : hint_range(0.0, 1.0) = 0.35;
 
 void fragment() {

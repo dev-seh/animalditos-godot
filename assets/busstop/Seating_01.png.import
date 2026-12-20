@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cdwndpi1nia3e"
 path.s3tc="res://.godot/imported/Seating_01.png-9d980763f3ad2241dd3895657c21315d.s3tc.ctex"
+path.etc2="res://.godot/imported/Seating_01.png-9d980763f3ad2241dd3895657c21315d.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/busstop/Seating_01.png"
-dest_files=["res://.godot/imported/Seating_01.png-9d980763f3ad2241dd3895657c21315d.s3tc.ctex"]
+dest_files=["res://.godot/imported/Seating_01.png-9d980763f3ad2241dd3895657c21315d.s3tc.ctex", "res://.godot/imported/Seating_01.png-9d980763f3ad2241dd3895657c21315d.etc2.ctex"]
 
 [params]
 

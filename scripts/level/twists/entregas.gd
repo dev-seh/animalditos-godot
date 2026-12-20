@@ -1,11 +1,12 @@
-## Tema 5 · Postdata: las cartas cuentan recién cuando las dejás en el buzón.
-## El buzón (armado con formas simples, sin modelo) aparece en otra esquina después de cada entrega.
+## Tema 5 · Postdata: los paquetes cuentan recién cuando los mandás desde el buzón, que salta de una esquina
+## a la opuesta en cada envío. Mandar varios juntos es más arriesgado (pesan) pero baja el bardo.
 extends LevelTwist
 
 const COLOR := Color(0.55, 0.85, 1.0)
 
 var mailbox: Area3D
 var _label: Label3D
+var _spot := 0
 
 func prepare() -> void:
 	director.requires_delivery = true
@@ -28,7 +29,7 @@ func prepare() -> void:
 	mailbox.body_entered.connect(_on_reach)
 
 func on_start() -> void:
-	mailbox.global_position = random_street_point(player.global_position, 25.0)
+	mailbox.global_position = _next_spot()
 	hud._markers.add_target(mailbox, COLOR, &"bus")
 
 ## Buzón de calle: pie, cuerpo rojo, techito y ranura. Más un haz de luz para verlo de lejos.
@@ -83,13 +84,38 @@ func _box(size: Vector3, pos: Vector3, mat: Material) -> void:
 func _on_carried(n: int) -> void:
 	_label.text = "BUZÓN  ✉ %d" % n if n > 0 else "BUZÓN"
 	if n > 0:
-		toast("Llevás %d carta%s: dejala%s en el buzón" % [n, "" if n == 1 else "s", "" if n == 1 else "s"], COLOR)
+		toast("Llevás %d paquete%s" % [n, "" if n == 1 else "s"], COLOR, 1.2)
+		hud.task = "Mandá %s desde el buzón" % ("el paquete" if n == 1 else "los %d paquetes" % n)
+	else:
+		hud.task = ""
+	player.speed_mult = maxf(1.0 - 0.03 * maxi(n - 1, 0), 0.82)
 
 func _on_reach(body: Node3D) -> void:
 	if not (body is Player) or GameState.game_over or director.carried == 0:
 		return
 	var n := director.deliver()
-	toast("¡%d carta%s entregada%s!" % [n, "" if n == 1 else "s", "" if n == 1 else "s"], UiTheme.GREEN)
-	Music.sfx(&"pickup", 0.8)
-	# el próximo buzón está en otro lado
-	mailbox.set_deferred("global_position", random_street_point(player.global_position, 30.0))
+	if n >= 3:
+		GameState.heat_meter = maxf(GameState.heat_meter - 1.0, 0.0)
+		toast("¡ENVÍO MÚLTIPLE x%d!  Baja el bardo" % n, UiTheme.GREEN)
+		story.fire("big_delivery")
+	else:
+		toast("¡Enviado!", UiTheme.GREEN, 1.4)
+	story.fire("delivered")
+	Music.sfx(&"zap")
+	feel.hit(Feel.Tier.MEDIUM, COLOR)
+	skin.wave(mailbox.global_position, COLOR, 40.0)
+	_launch(mailbox.global_position)
+	mailbox.set_deferred("global_position", _next_spot())
+
+## El buzón va y viene entre esquinas opuestas: 4 a 6 compases por viaje.
+func _next_spot() -> Vector3:
+	var at := director.snap_to_street(level.mailbox_spots[_spot % level.mailbox_spots.size()])
+	_spot += 1
+	return at
+
+## El envío sale disparado al cielo como un rayo.
+func _launch(from: Vector3) -> void:
+	var ray := WorldSkin.make_box(game, &"block:neon", Vector3(0.5, 6.0, 0.5), from + Vector3(0, 3, 0))
+	var tw := ray.create_tween()
+	tw.tween_property(ray, "position:y", 90.0, 0.7).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tw.tween_callback(ray.queue_free)

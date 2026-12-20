@@ -4,6 +4,7 @@ extends CharacterBody3D
 
 enum State { PATROL, CHASE, SEARCH, STUNNED }
 
+signal hurt(cop: Cop)      ## jefe: perdió una vida (y le quedan)
 signal defeated(cop: Cop)  ## jefe: se quedó sin vida y se durmió
 
 const GRAVITY := 20.0
@@ -21,8 +22,18 @@ const SIGHT_MASK := 1 | 16  ## mundo + nubes de humo
 @export var search_time: float = 7.0
 @export var radio_radius: float = 30.0       ## distancia a la que escucha el aviso por radio
 @export var patrol_radius: float = 25.0
-@export var model_scene: PackedScene = preload("res://assets/cops/cop.fbx")
-@export var model_scale: float = 1.25
+## Poli chancho (Meshy, rig Mixamo con animaciones del Creature Pack): tools/blender/run.ps1 oink-meshy,
+## anims: tools/build_anims.gd
+@export var model_scene: PackedScene = preload("res://assets/characters/oink/oink_model.tscn")
+@export var model_scale: float = 0.245   ## ~2.6 m: un poco más grande que Seh y Briz
+const ANIMS: AnimationLibrary = preload("res://assets/characters/oink/anims.res")
+## Velocidad (m/s) a la que avanza cada animación a speed_scale 1 (medida del root motion del mutante,
+## con la cadera del chancho a 0.77 m). "jog" es el mismo walk, acelerado para la búsqueda.
+const ANIM_NOMINAL := {"walk": 1.13, "jog": 1.7, "run": 2.03}
+## Patas cortas: el poli tiene que acelerar mucho sus animaciones para ir a la velocidad del juego.
+const ANIM_MAX_SCALE := 2.5
+## Al verte, ruge quieto (como mucho 2 beats) antes de salir corriendo: un respiro que se lee.
+const ROAR_BEATS := 2.0
 ## El poli avanza "a golpes" con el beat: arranca fuerte en cada beat y afloja antes del siguiente.
 ## El promedio da su velocidad nominal, así que leer el tempo sirve para saber cuándo cruzar.
 const BEAT_SPEED_BASE := 0.8
@@ -37,15 +48,18 @@ var _unseen: float = 0.0
 var _search_left: float = 0.0
 var _stun_left: float = 0.0
 var _repath: float = 0.0
-var _anim_t: float = 0.0
 var _model: Node3D
-var _skel: Skeleton3D
-var _bones := {}
+var _anim: AnimationPlayer
+var _current_anim: StringName = &""
+var _anim_speed: float = 0.0
+var _oneshot_left: float = 0.0  ## mientras dure, _animate no cambia la animación
+var _hold_left: float = 0.0     ## mientras dure, no se mueve (rugido)
 ## Jefe (Dr. Pepa, Cobani): boss_hp > 0. Sólo le hace daño el humo tirado en el beat;
 ## el humo común apenas lo frena un ratito.
 var boss_hp: int = 0
 var boss_name: String = ""
 var asleep: bool = false
+var shielded: bool = false   ## jefe recién golpeado: unos compases sin que le entre nada
 const BOSS_OFFBEAT_STUN := 0.25
 ## "El que adivina": marca en el piso adónde va y sólo cambia de destino cuando el juego se lo pide (en el compás).
 var telegraph: bool = false
@@ -63,17 +77,11 @@ func _ready() -> void:
 		_model = model_scene.instantiate()
 		_model.scale = Vector3.ONE * model_scale
 		visual.add_child(_model)
-		_skel = _model.find_child("Skeleton3D", true, false) as Skeleton3D
-		if _skel:
-			_attach_props()
-			for b in ["leftArm1_LoResUpperArm", "rightArm1_LoResUpperArm", "leftLeg1_LoResUpperLeg", "rightLeg1_LoResUpperLeg"]:
-				var idx := _skel.find_bone(b)
-				if idx < 0:
-					continue
-				# las poses de reposo no cambian: se calculan una vez y no en cada frame
-				var parent := _skel.get_bone_parent(idx)
-				var parent_rest := _skel.get_bone_global_rest(parent) if parent >= 0 else Transform3D.IDENTITY
-				_bones[b] = [idx, parent_rest.affine_inverse(), _skel.get_bone_global_rest(idx)]
+		_anim = _model.find_child("AnimationPlayer", true, false) as AnimationPlayer
+		if _anim:
+			_anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_PHYSICS
+			_anim.add_animation_library(&"cop", ANIMS)
+			_play(&"idle")
 	cone.mesh = _make_cone_mesh(view_distance, fov_degrees)
 	GameState.sighting.connect(_on_radio_sighting)
 	_pick_patrol_target()
@@ -98,12 +106,17 @@ func _physics_process(delta: float) -> void:
 		return
 	update_state(seen, player.global_position if player else global_position, delta)
 
-	if not GameState.playing() or state == State.STUNNED:
+	if _hold_left > 0.0:
+		_hold_left -= delta
+	if not GameState.playing() or state == State.STUNNED or _hold_left > 0.0:
 		velocity.x = 0.0
 		velocity.z = 0.0
+		if _hold_left > 0.0 and player:
+			_face(player.global_position - global_position, delta)
 	else:
 		_move(delta)
 		if state == State.CHASE and player and global_position.distance_to(player.global_position) < catch_distance:
+			_play_once(&"catch", 10.0)
 			GameState.catch_player("Te agarró la yuta")
 	move_and_slide()
 	_animate(delta)
@@ -144,6 +157,8 @@ func stun(seconds: float, on_beat: bool = false) -> void:
 	if asleep:
 		return
 	if boss_hp > 0:
+		if shielded:
+			return
 		if not on_beat:
 			seconds *= BOSS_OFFBEAT_STUN
 		else:
@@ -151,13 +166,22 @@ func stun(seconds: float, on_beat: bool = false) -> void:
 			if boss_hp <= 0:
 				_fall_asleep()
 				return
+			hurt.emit(self)
 		_update_indicator()
 	if state == State.PATROL:
 		last_seen_pos = global_position if is_inside_tree() else position
 	_stun_left = seconds
 	_enter(State.STUNNED)
 
+## Lo esquivaste al ritmo: pasa de largo y queda pagando un ratito.
+func stumble(secs: float) -> void:
+	if asleep or state == State.STUNNED:
+		return
+	_hold_left = maxf(_hold_left, secs * (0.5 if boss_hp > 0 else 1.0))
+	_play_once(&"stunned", _hold_left)
+
 func _enter(s: State) -> void:
+	var from := state
 	state = s
 	_unseen = 0.0
 	_repath = 0.0
@@ -167,7 +191,20 @@ func _enter(s: State) -> void:
 			if is_inside_tree(): agent.target_position = last_seen_pos
 		State.PATROL:
 			_pick_patrol_target()
+		State.CHASE:
+			if from == State.PATROL:
+				_roar()
+		State.STUNNED:
+			_hold_left = 0.0
+			_oneshot_left = 0.0
 	_update_indicator()
+
+## Rugido al verte: quieto y mirándote, como mucho ROAR_BEATS beats (la animación se acelera para entrar).
+func _roar() -> void:
+	var hold := ROAR_BEATS * 60.0 / Music.bpm if Music.is_playing() and Music.bpm > 0.0 else 1.0
+	_hold_left = hold
+	if _play_once(&"roar", hold):
+		_anim.speed_scale = maxf(1.0, _anim.current_animation_length / hold)
 
 func _on_radio_sighting(pos: Vector3) -> void:
 	if state == State.PATROL and global_position.distance_to(pos) < radio_radius:
@@ -177,12 +214,12 @@ func _on_radio_sighting(pos: Vector3) -> void:
 # --- Percepción ---------------------------------------------------------------
 
 func can_see_player() -> bool:
-	var eye := global_position + Vector3(0, 1.6, 0)
+	var eye := global_position + Vector3(0, 1.8, 0)
 	var target := player.chest_position()
 	var dist := eye.distance_to(target)
 	if dist < sense_distance and not player.is_hidden():
 		return true
-	var max_dist := view_distance * (0.35 if player.is_hidden() else 1.0) * GameState.vision_mult
+	var max_dist := view_distance * (0.35 if player.is_hidden() else 1.0) * GameState.vision_mult * GameState.song_vision
 	if state != State.PATROL:
 		max_dist *= 1.3  # alerta: ve más lejos
 	if not in_vision_cone(eye, forward(), target, fov_degrees, max_dist):
@@ -240,9 +277,13 @@ func _move(delta: float) -> void:
 	velocity.x = hv.x
 	velocity.z = hv.z
 	if hv.length() > 0.1:
-		visual.rotation.y = lerp_angle(visual.rotation.y, atan2(hv.x, hv.z), 8.0 * delta)
+		_face(hv, delta)
 	elif state == State.SEARCH:
 		visual.rotation.y += 1.5 * delta  # mira alrededor
+
+func _face(dir: Vector3, delta: float) -> void:
+	if Vector2(dir.x, dir.z).length() > 0.01:
+		visual.rotation.y = lerp_angle(visual.rotation.y, atan2(dir.x, dir.z), 8.0 * delta)
 
 ## Multiplicador de velocidad según la fase del beat (0 = en el beat). Promedio ≈ 1 en un beat entero.
 static func beat_speed_mult(phase: float) -> float:
@@ -272,8 +313,11 @@ func _fall_asleep() -> void:
 	indicator.text = "zzz"
 	indicator.modulate = Color(0.7, 0.85, 1.0)
 	cone.visible = false
-	var tw := create_tween()
-	tw.tween_property(visual, "rotation:x", -PI * 0.5, 0.6).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	_hold_left = 0.0
+	if not _play_once(&"down", INF):
+		# sin animación: lo acuesta a mano
+		var tw := create_tween()
+		tw.tween_property(visual, "rotation:x", -PI * 0.5, 0.6).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 	defeated.emit(self)
 
 ## El giro le pide un destino nuevo (en el compás): así sus movimientos se pueden anticipar.
@@ -312,51 +356,63 @@ func _random_nav_point(center: Vector3, radius: float) -> Vector3:
 
 # --- Visual -------------------------------------------------------------------
 
+## Elige la animación según lo que hace. Con música, entra un número entero de ciclos (dos pasos)
+## cada dos beats, en fase con el tema: los polis marchan al tempo sin que les patinen los pies.
 func _animate(delta: float) -> void:
-	if _model == null:
+	if _anim == null:
 		return
-	var speed := Vector2(velocity.x, velocity.z).length()
-	if Music.is_playing():
-		_anim_t = Music.beat_float() * PI  # un paso por beat: los polis marchan al tempo del tema
-	else:
-		_anim_t += delta * (4.0 + speed * 1.6)
-	var k := clampf(speed / 3.0, 0.0, 1.0)
-	# caminar "a lo pingüino" procedural hasta tener animaciones reales del poli
-	_model.rotation.z = sin(_anim_t) * 0.12 * k
-	_model.position.y = absf(sin(_anim_t)) * 0.12 * k
-	_model.rotation.x = 0.15 * k * (1.0 if state == State.CHASE else 0.4)
-	if _skel:
-		# el modelo viene en T-pose y sin animaciones: bajamos los brazos y balanceamos brazos/piernas
-		var swing := sin(_anim_t) * 0.6 * k
-		_pose_bone("leftArm1_LoResUpperArm", Basis(Vector3.RIGHT, -swing) * Basis(Vector3.BACK, -1.2))
-		_pose_bone("rightArm1_LoResUpperArm", Basis(Vector3.RIGHT, swing) * Basis(Vector3.BACK, 1.2))
-		_pose_bone("leftLeg1_LoResUpperLeg", Basis(Vector3.RIGHT, swing))
-		_pose_bone("rightLeg1_LoResUpperLeg", Basis(Vector3.RIGHT, -swing))
-
-## El modelo trae un fusil y una dona sueltos en la T-pose: el fusil se saca y la dona va a la mano.
-func _attach_props() -> void:
-	var rifle := _model.find_child("rifle", true, false)
-	if rifle:
-		rifle.queue_free()
-	var donut := _model.find_child("doughnut", true, false) as Node3D
-	if donut:
-		var att := BoneAttachment3D.new()
-		att.bone_name = "leftArm1_LoResHand"
-		_skel.add_child(att)
-		var rest := _skel.get_bone_global_rest(_skel.find_bone("leftArm1_LoResHand"))
-		var local := rest.affine_inverse() * donut.transform
-		donut.get_parent().remove_child(donut)
-		att.add_child(donut)
-		donut.transform = local
-
-## Rota un hueso alrededor de su origen, en espacio del esqueleto, partiendo de la pose de reposo.
-func _pose_bone(bone: String, rot: Basis) -> void:
-	var b: Array = _bones.get(bone, [])
-	if b.is_empty():
+	if _oneshot_left > 0.0:
+		_oneshot_left -= delta
 		return
-	var rest: Transform3D = b[2]
-	var wanted := Transform3D(rot * rest.basis, rest.origin)
-	_skel.set_bone_pose_rotation(b[0], ((b[1] as Transform3D) * wanted).basis.get_rotation_quaternion())
+	if state == State.STUNNED:
+		_play(&"stunned")
+		_anim.speed_scale = 1.0
+		return
+	# la velocidad va a golpes con el beat: se suaviza para que no cambie el ritmo de los pasos
+	_anim_speed = lerpf(_anim_speed, Vector2(velocity.x, velocity.z).length(), 1.0 - exp(-4.0 * delta))
+	var speed := _anim_speed
+	var name: StringName = &"idle"
+	if speed > 0.3:
+		match state:
+			State.CHASE: name = &"run"
+			State.SEARCH: name = &"jog"
+			_: name = &"walk"
+	_play(name)
+	if name == &"idle":
+		_anim.speed_scale = 1.0
+		return
+	var natural := clampf(speed / ANIM_NOMINAL.get(String(name), 5.0), 0.5, ANIM_MAX_SCALE)
+	var length := _anim.current_animation_length
+	if not (Music.is_playing() and Music.bpm > 0.0 and length > 0.0):
+		_anim.speed_scale = natural
+		return
+	var two_beats := 120.0 / Music.bpm
+	var cycles := maxf(1.0, roundf(natural * two_beats / length))
+	_anim.speed_scale = cycles * length / two_beats
+	# corrige la fase sólo si se fue (sin saltar en cada frame)
+	var want := fposmod(Music.beat_float() * 0.5 * cycles, 1.0) * length
+	var diff := fposmod(want - _anim.current_animation_position + length * 0.5, length) - length * 0.5
+	if absf(diff) > length * 0.12:
+		_anim.seek(want, false)
+
+## Animación de una vez (roar, catch, down): bloquea _animate durante min(duración, cap) segundos.
+func _play_once(name: StringName, cap: float) -> bool:
+	if _anim == null or not _anim.has_animation(StringName("cop/" + name)):
+		return false
+	_current_anim = name
+	_anim.play(StringName("cop/" + name), 0.15)
+	_anim.speed_scale = 1.0
+	_oneshot_left = minf(_anim.current_animation_length, cap)
+	return true
+
+func _play(name: StringName) -> void:
+	if _current_anim == name and _anim.is_playing():
+		return
+	var full := StringName("cop/" + name)
+	if not _anim.has_animation(full):
+		return
+	_current_anim = name
+	_anim.play(full, 0.2)
 
 var _cone_alpha: float = 0.12
 
@@ -373,7 +429,7 @@ func _update_indicator() -> void:
 	var mat := cone.material_override as StandardMaterial3D
 	cone.visible = state != State.STUNNED
 	if boss_hp > 0:
-		indicator.text = "%s  %s" % [boss_name, "♥".repeat(boss_hp)]
+		indicator.text = "%s  %s%s" % [boss_name, "♥".repeat(boss_hp), "  [GLITCH]" if shielded else ""]
 		indicator.modulate = Color(1.0, 0.45, 0.8)
 	match state:
 		State.PATROL:

@@ -278,3 +278,21 @@ Formato: **Mundo** (qué es este lugar en el viaje) · **Mapa** · **Cámara** �
 Necesita un controlador de auto para el jugador y patrulleros que persigan (hoy `PatrolCar` sólo
 sigue un circuito fijo). Los modelos ya están en `assets/vehicles` (el cabrio o el sedan, rebajado, como lowrider).
 Propongo hacerlo último, después de que los otros 18 temas tengan su mapa, cámara y feel.
+
+## 9. Implementado (2026-12-20)
+
+Los 19 temas están jugables con su mapa, cámara, feel, viaje e historia. Todo se ajusta en `data/levels.json` (bloques `map`, `camera`, `feel`, `skin`, `viaje`, `story`, `params`; la `_nota` del archivo explica cada uno).
+
+**Dónde vive cada cosa**: mapas en `level_builder.gd`, piel y cielo en `world_skin.gd` + `assets/shaders/trip_*`, cámara en `follow_camera.gd` (`PRESETS`), impactos en `feel.gd`, diálogos en `story_director.gd`, giros en `scripts/level/twists/`, autos en `scripts/vehicles/`. La energía por compás y los drops de cada tema salen de `tools/audio/analyze_songs.py` → `data/song_map.json`.
+
+**Cambios respecto de este diseño**
+- La cámara "clasica" quedó en 38°/11 m (la que ya estaba elegida), no en 55°/17 m. Los números de los presets de la sección 2 son los de `FollowCamera.PRESETS`; un test exige que todas muestren al menos 23 m adelante.
+- Lowrider va por tramos: tres controles policiales que se abren con cogollos. Sin eso, las 10 cuadras se cruzaban en 25 s y el tema dura más.
+- En los temas de jefe (7 y 17) la parada se abre cuando cae el jefe; los cogollos son la munición de humo.
+- Los temas digitales del lado B usan la escena nueva `red`.
+- Se agregó el esquive: un pasito en el beat pegado a un poli que te persigue lo hace trastabillar ("¡ZAFASTE!").
+- Opción nueva "Reducir destellos".
+
+**Revisar visualmente**: `godot --path . --resolution 1280x720 res://tools/tour.tscn -- <carpeta> [1,2,7 | todos] [frames corriendo] [fin]` saca capturas de cada tema; con `fin` salta al final.
+
+**Falta**: jugarlo con manos humanas. La dificultad y los tiempos se probaron con bots y tests, no con jugadores. Los textos siguen siendo provisorios.

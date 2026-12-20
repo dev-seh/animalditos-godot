@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://br4rnrsgpk5s2"
 path.s3tc="res://.godot/imported/Asphalt.jpg-ada55f0da3962ce0f716e23df95bae53.s3tc.ctex"
+path.etc2="res://.godot/imported/Asphalt.jpg-ada55f0da3962ce0f716e23df95bae53.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/busstop/Asphalt.jpg"
-dest_files=["res://.godot/imported/Asphalt.jpg-ada55f0da3962ce0f716e23df95bae53.s3tc.ctex"]
+dest_files=["res://.godot/imported/Asphalt.jpg-ada55f0da3962ce0f716e23df95bae53.s3tc.ctex", "res://.godot/imported/Asphalt.jpg-ada55f0da3962ce0f716e23df95bae53.etc2.ctex"]
 
 [params]
 

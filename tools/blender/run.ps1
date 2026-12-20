@@ -1,4 +1,8 @@
 ﻿# Pipeline de personajes (Blender headless -> Godot): limpieza, estilo low-poly, rig, armado en Godot.
+#   powershell -File tools/blender/run.ps1 seh-meshy  # ACTUAL: modelo de Meshy (art_src/meshy/), color horneado, espalda arreglada
+#   powershell -File tools/blender/run.ps1 briz-meshy
+#   powershell -File tools/blender/run.ps1 oink-meshy  # poli chancho (art_src/meshy/oink_*.glb), anims de Seh
+#   powershell -File tools/blender/run.ps1 churro     # sólo el churro (tools/build_weapon.gd) y las copias de Seh y Briz
 #   powershell -File tools/blender/run.ps1 seh      # Seh completo: preparar, limpiar, riggear, armar en Godot
 #   powershell -File tools/blender/run.ps1 briz     # Briz: limpiar (conserva su rig Mixamo), armar en Godot
 #   powershell -File tools/blender/run.ps1 inspect <archivo.blend|fbx>   # reporte + renders
@@ -16,11 +20,15 @@ function Invoke-Blender([string[]]$BlenderArgs) {
     if ($LASTEXITCODE -ne 0) { throw "Blender falló: $BlenderArgs" }
 }
 function Invoke-Godot([string[]]$GodotArgs) {
-    & $Godot --headless --path . @GodotArgs
+    # Out-Host: el .exe de Steam es de tipo ventana y sin la tubería PowerShell no espera a que termine
+    & $Godot --headless --path . @GodotArgs | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "Godot falló: $GodotArgs" }
 }
 function Build-InGodot([string]$Who) {
     Copy-Item "art_src\${Who}_rigged.glb" "assets\characters\$Who\${Who}_rigged.glb" -Force
+    # Godot extrae la textura del .glb una sola vez y después no la pisa: se actualiza a mano
+    $Tex = "assets\characters\$Who\${Who}_meshy.png"
+    if (Test-Path $Tex) { Copy-Item $Tex "assets\characters\$Who\${Who}_rigged_${Who}_meshy.png" -Force }
     Invoke-Godot @("--import")
     Invoke-Godot @("-s", "tools/build_character.gd", "--", $Who)
     Invoke-Godot @("-s", "tools/build_anims.gd")
@@ -36,6 +44,26 @@ switch ($Step) {
     "briz" {
         Invoke-Blender @("-b", "--factory-startup", "--python", "tools/blender/briz_build.py", "--", "$Renders\briz")
         Build-InGodot "briz"
+    }
+    "seh-meshy" {
+        Invoke-Blender @("-b", "--factory-startup", "--python", "tools/blender/meshy_build.py", "--", "seh", "$Renders\meshy")
+        Invoke-Blender @("-b", "art_src/seh_meshy.blend", "--python", "tools/blender/pose_test.py", "--", "seh", "$Renders\meshy\seh_pose")
+        Build-InGodot "seh"
+    }
+    "briz-meshy" {
+        Invoke-Blender @("-b", "--factory-startup", "--python", "tools/blender/meshy_build.py", "--", "briz", "$Renders\meshy")
+        Invoke-Blender @("-b", "art_src/briz_meshy.blend", "--python", "tools/blender/pose_test.py", "--", "briz", "$Renders\meshy\briz_pose")
+        Build-InGodot "briz"
+    }
+    "oink-meshy" {
+        Invoke-Blender @("-b", "--factory-startup", "--python", "tools/blender/meshy_build.py", "--", "oink", "$Renders\meshy")
+        Invoke-Blender @("-b", "art_src/oink_meshy.blend", "--python", "tools/blender/pose_test.py", "--", "oink", "$Renders\meshy\oink_pose")
+        Build-InGodot "oink"
+    }
+    "churro" {
+        Invoke-Godot @("-s", "tools/build_weapon.gd")
+        Invoke-Godot @("-s", "tools/build_character.gd", "--", "seh")
+        Invoke-Godot @("-s", "tools/build_character.gd", "--", "briz")
     }
     "seh-estilo" {
         Invoke-Blender @("-b", "art_src/seh_stage2.blend", "--python", "tools/blender/seh_style.py", "--", "$Renders\seh")
@@ -57,6 +85,6 @@ switch ($Step) {
     "inspect" {
         Invoke-Blender @("-b", "--factory-startup", "--python", "tools/blender/inspect.py", "--", $File, "$Renders\inspect", "--render")
     }
-    default { throw "Paso desconocido: $Step (seh | briz | seh-estilo | briz-estilo | seh-lowpoly | briz-lowpoly | inspect)" }
+    default { throw "Paso desconocido: $Step (seh-meshy | briz-meshy | oink-meshy | churro | seh | briz | seh-estilo | briz-estilo | seh-lowpoly | briz-lowpoly | inspect)" }
 }
 Write-Host "Listo. Renders en $Renders"

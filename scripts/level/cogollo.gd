@@ -1,4 +1,4 @@
-## Cogollo para juntar: brilla, gira y late con el beat del tema. Lo agarrás pasando por encima.
+## Lo que se junta en cada tema (cogollo, paquete de datos, alhaja o recuerdo): brilla, gira y late con el beat del tema. Lo agarrás pasando por encima.
 class_name Cogollo
 extends Area3D
 
@@ -12,6 +12,7 @@ var _mat: StandardMaterial3D
 
 const GREEN := Color(0.45, 1.0, 0.35)
 
+var kind: StringName = &"cogollo"
 var taken: bool = false
 var _bud: Node3D
 var _ring: MeshInstance3D
@@ -48,6 +49,10 @@ func _build_visual() -> void:
 	_mat = _shared(&"bud") if dry_beats <= 0 else _shared(&"bud").duplicate()
 	var mat := _mat
 	var hair := _shared(&"hair")
+	if kind != &"cogollo":
+		_build_item()
+		_build_marks()
+		return
 	# cuerpo: conos superpuestos (forma de cogollo) + "pelitos" naranjas
 	for i in 4:
 		var mi := MeshInstance3D.new()
@@ -71,8 +76,59 @@ func _build_visual() -> void:
 		var a := i * TAU / 6.0
 		h.position = Vector3(cos(a) * 0.28, 0.2 + (i % 3) * 0.25, sin(a) * 0.28)
 		_bud.add_child(h)
+	_build_marks()
+
+const ITEM_COLORS := {&"paquete": Color(0.4, 0.8, 1.0), &"alhaja": Color(1.0, 0.8, 0.3), &"recuerdo": Color(1.0, 0.7, 0.5)}
+
+func item_color() -> Color:
+	return ITEM_COLORS.get(kind, GREEN)
+
+func _part(mesh: Mesh, mat: Material, pos: Vector3, rot := Vector3.ZERO) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.position = pos
+	mi.rotation = rot
+	_bud.add_child(mi)
+
+func _build_item() -> void:
+	var main := _shared(StringName(String(kind) + "_main"))
+	_mat = main
+	match kind:
+		&"paquete":   # cubo de datos: cajita con cinta
+			var b := BoxMesh.new()
+			b.size = Vector3.ONE * 0.75
+			_part(b, main, Vector3(0, 0.4, 0))
+			var tape := BoxMesh.new()
+			tape.size = Vector3(0.2, 0.8, 0.8)
+			_part(tape, _shared(&"ring"), Vector3(0, 0.4, 0))
+		&"alhaja":    # gema: dos conos facetados
+			var up := CylinderMesh.new()
+			up.top_radius = 0.32
+			up.bottom_radius = 0.55
+			up.height = 0.3
+			up.radial_segments = 6
+			_part(up, main, Vector3(0, 0.65, 0))
+			var down := CylinderMesh.new()
+			down.top_radius = 0.55
+			down.bottom_radius = 0.0
+			down.height = 0.7
+			down.radial_segments = 6
+			_part(down, main, Vector3(0, 0.15, 0))
+		_:            # recuerdo: un casete
+			var c := BoxMesh.new()
+			c.size = Vector3(1.1, 0.7, 0.16)
+			_part(c, main, Vector3(0, 0.4, 0))
+			var reel := CylinderMesh.new()
+			reel.top_radius = 0.14
+			reel.bottom_radius = 0.14
+			reel.height = 0.2
+			for x in [-0.25, 0.25]:
+				_part(reel, _shared(&"hair"), Vector3(x, 0.45, 0), Vector3(PI * 0.5, 0, 0))
+
+func _build_marks() -> void:
 	var light := OmniLight3D.new()
-	light.light_color = GREEN
+	light.light_color = item_color()
 	light.light_energy = 1.6
 	light.omni_range = 5.0
 	light.position.y = 1.5
@@ -83,7 +139,7 @@ func _build_visual() -> void:
 	torus.inner_radius = 1.1
 	torus.outer_radius = 1.3
 	_ring.mesh = torus
-	_ring.material_override = _shared(&"ring")
+	_ring.material_override = _shared(&"ring" if kind == &"cogollo" else StringName(String(kind) + "_ring"))
 	_ring.position.y = 0.12
 	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_ring)
@@ -94,7 +150,7 @@ func _build_visual() -> void:
 	cyl.bottom_radius = 0.25
 	cyl.height = 14.0
 	beam.mesh = cyl
-	beam.material_override = _shared(&"beam")
+	beam.material_override = _shared(&"beam" if kind == &"cogollo" else StringName(String(kind) + "_beam"))
 	beam.position.y = 7.0
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(beam)
@@ -122,6 +178,19 @@ static func _shared(id: StringName) -> StandardMaterial3D:
 			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			m.albedo_color = Color(GREEN, 0.55 if id == &"ring" else 0.18)
+		_:   # "<item>_main" | "<item>_ring" | "<item>_beam"
+			var parts := String(id).split("_")
+			var col: Color = ITEM_COLORS.get(StringName(parts[0]), GREEN)
+			if parts[1] == "main":
+				m.albedo_color = col
+				m.emission_enabled = true
+				m.emission = col
+				m.emission_energy_multiplier = 0.9
+				m.roughness = 0.3
+			else:
+				m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				m.albedo_color = Color(col, 0.55 if parts[1] == "ring" else 0.18)
 	_materials[id] = m
 	return m
 

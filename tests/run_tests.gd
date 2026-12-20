@@ -27,6 +27,9 @@ func _run() -> void:
 	_test_cop_fsm()
 	_test_beat_world()
 	_test_level_data()
+	_test_cameras()
+	_test_story_data()
+	await _test_feel()
 	await _test_twist_units()
 	await _test_game_smoke()
 	await _test_every_level_boots()
@@ -52,7 +55,8 @@ func _test_scripts_compile() -> void:
 			"res://scripts/level/level_config.gd", "res://scripts/level/cogollo.gd", "res://scripts/level/cogollo_director.gd",
 			"res://scripts/ui/ui_theme.gd", "res://scripts/ui/options_panel.gd", "res://scripts/ui/beat_indicator.gd",
 			"res://scripts/ui/objective_markers.gd", "res://scripts/autoload/music.gd", "res://scripts/autoload/progress.gd",
-			"res://scripts/combat/smoke_ball.gd", "res://scripts/combat/smoke_cloud.gd"]:
+			"res://scripts/level/world_skin.gd", "res://scripts/level/story_director.gd", "res://scripts/feel/feel.gd",
+			"res://scripts/vehicles/lowrider_ride.gd", "res://scripts/vehicles/chase_car.gd", "res://scripts/combat/smoke_ball.gd", "res://scripts/combat/smoke_cloud.gd"]:
 		var s: GDScript = load(p)
 		check(s != null and s.can_instantiate(), "compila " + p.get_file())
 
@@ -80,7 +84,7 @@ func _test_tracks_and_schedule() -> void:
 	check(all_ok, "cada tema tiene su .ogg importado")
 	check(timing_ok, "calendarios ordenados, el último cogollo sale al %d%% del tema" % roundi(LevelConfig.OPEN_AT * 100))
 	var first := LevelConfig.for_level(1)
-	var last := LevelConfig.for_level(18)  # el 19 (epílogo) no tiene polis
+	var last := LevelConfig.for_level(13)  # 17 es jefe, 18 va en auto y 19 (epílogo) no tiene polis
 	check(last.cops_per_heat[0] > first.cops_per_heat[0] and last.blocks >= first.blocks, "la dificultad sube con los temas")
 	check(LevelConfig.cogollo_count(96.0) == 7 and LevelConfig.cogollo_count(296.0) == 20, "más cogollos en temas más largos")
 
@@ -248,10 +252,97 @@ func _test_level_data() -> void:
 	var piu := LevelConfig.for_level(10)
 	check(piu.no_cops and piu.cops_per_heat.max() == 0 and piu.cars_per_heat.max() == 0, "Piú Avanti no tiene polis")
 	check(LevelConfig.for_level(16).blocks == 6, "1MG es un barrio gigante")
+	var sc12 := LevelConfig.for_level(12)
+	check(sc12.rain > 1 and sc12.spawn_times[-1] - sc12.spawn_times[-sc12.rain] < 3.0, "en la seca los últimos llueven todos juntos")
+	check(LevelConfig.for_level(5).item == &"paquete" and LevelConfig.for_level(14).item == &"alhaja", "cada tema junta lo suyo")
+	check(LevelConfig.for_level(18).viaje.y == 0.0 and LevelConfig.for_level(19).viaje.y == 0.0 and LevelConfig.for_level(17).viaje.x == 1.0, "el viaje toca techo en Cobani y se apaga volviendo a casa")
+	var maps := {}
+	for n in range(1, LevelConfig.count() + 1):
+		maps[str(LevelConfig.for_level(n).map.get("type")) + str(LevelConfig.for_level(n).skin.get("a"))] = true
+	check(maps.size() == 19, "ningún tema repite la combinación de mapa y paleta")
 	var g := LevelConfig.for_level(3)
 	var st := g.spawn_times
 	check(g.cluster == 3 and st[0] == st[1] and st[1] == st[2] and st[3] > st[2], "en Galletita Tropicana los cogollos salen de a tres")
 	check(LevelConfig.for_level(9).start_heat > 0.0 and LevelConfig.for_level(9).cops_per_heat[0] > LevelConfig.for_level(8).cops_per_heat[0], "Gloria arranca con bardo y más yuta")
+
+## Cualquier encuadre tiene que dejar ver a un poli antes de que él te vea a vos (docs/niveles.md §2).
+func _test_cameras() -> void:
+	print("[cámaras]")
+	var bad := []
+	for n in range(1, LevelConfig.count() + 1):
+		var o: Dictionary = LevelConfig.for_level(n).camera.duplicate()
+		var p: Dictionary = FollowCamera.PRESETS[StringName(String(o.get("preset", "clasica")))].duplicate()
+		p.merge(o, true)
+		var seen := FollowCamera.view_ahead(p)
+		if absf(float(p.yaw)) > 45.0:   # de costado: vale el ancho más lo que adelanta corriendo
+			seen = FollowCamera.view_side(p) + float(p.ahead) * 8.0
+		if seen < FollowCamera.MIN_AHEAD:
+			bad.append([n, snappedf(seen, 0.1)])
+	check(bad.is_empty(), "las 19 cámaras muestran al menos %d m adelante %s" % [int(FollowCamera.MIN_AHEAD), bad])
+
+## La historia se cuenta jugando: cada momento tiene que poder dispararse de verdad.
+func _test_story_data() -> void:
+	print("[historia]")
+	var fired := {}
+	var re := RegEx.create_from_string("fire\\(([^\\n]*)")
+	var names := RegEx.create_from_string("\"([a-z0-9_%]+)\"")
+	var files := ["res://scripts/game.gd"]
+	for f in DirAccess.get_files_at(LevelTwist.DIR):
+		if f.ends_with(".gd"):
+			files.append(LevelTwist.DIR + f)
+	for f in files:
+		var src := FileAccess.get_file_as_string(f)
+		for m in re.search_all(src):
+			for q in names.search_all(m.get_string(1)):
+				for i in range(1, 6):
+					fired[q.get_string(1).replace("%d", str(i))] = f
+	var bad := []
+	var thin := []
+	for n in range(1, LevelConfig.count() + 1):
+		var c := LevelConfig.for_level(n)
+		if c.story.size() < 3:
+			thin.append(n)
+		for m in c.story:
+			if m.has("at"):
+				if float(m.at) < 0.0 or float(m.at) > 1.0: bad.append([n, m.at])
+			elif not fired.has(String(m.get("on", ""))):
+				bad.append([n, m.get("on")])
+			for l in m.say:
+				if not (String(l).begins_with("Seh: ") or String(l).begins_with("Briz: ")):
+					bad.append([n, l])
+	check(thin.is_empty(), "los 19 temas cuentan algo mientras jugás %s" % [thin])
+	check(bad.is_empty(), "y todos los momentos existen y tienen quién los diga %s" % [bad])
+	# cada momento suena una sola vez
+	var s := StoryDirector.new()
+	s.moments = [{"on": "x", "say": ["Seh: a"]}, {"at": 0.5, "say": ["Briz: b"]}]
+	check(s.fire("x") and not s.fire("x") and s.queue.size() == 1, "un evento se cuenta una sola vez")
+	s.advance(0.4)
+	var before := s.queue.size()
+	s.advance(0.6)
+	s.advance(0.7)
+	check(before == 1 and s.queue.size() == 2, "y los momentos del tema salen a su altura")
+	s.free()
+	var map_ok := true
+	var sm: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/song_map.json"))
+	map_ok = map_ok and sm is Dictionary and (sm.songs as Array).size() == 19
+	for x in sm.songs:
+		map_ok = map_ok and (x.bars as Array).size() > 20 and x.bars.min() >= 0.0 and x.bars.max() <= 1.0 and x.drops.all(func(d): return d < x.bars.size())
+	check(map_ok, "los 19 temas tienen su mapa de energía y drops")
+
+func _test_feel() -> void:
+	print("[feel]")
+	var f := Feel.new()
+	add_child(f)
+	f.hit(Feel.Tier.SMALL)
+	check(Engine.time_scale == 1.0, "un impacto chico no frena nada")
+	f.hit(Feel.Tier.MEDIUM)
+	f.hit(Feel.Tier.BIG)
+	check(Engine.time_scale < 1.0, "uno grande congela un instante")
+	var t0 := Time.get_ticks_msec()
+	while Engine.time_scale < 1.0 and Time.get_ticks_msec() - t0 < 2000:
+		await get_tree().process_frame
+	check(Engine.time_scale == 1.0 and Time.get_ticks_msec() - t0 < 400, "y vuelve solo (%d ms)" % (Time.get_ticks_msec() - t0))
+	f.queue_free()
 
 func _test_twist_units() -> void:
 	print("[giros: piezas]")
@@ -293,10 +384,11 @@ func _test_twist_units() -> void:
 	check(dried.v and cog.taken, "y se seca del todo")
 	await get_tree().process_frame
 
-## Cada uno de los 19 temas arranca con su giro sin errores.
+## Cada uno de los 19 temas arranca con su giro, se puede recorrer entero y se puede GANAR.
 func _test_every_level_boots() -> void:
 	print("[los 19 capítulos arrancan]")
 	var bad := []
+	var lost := []
 	for n in range(1, LevelConfig.count() + 1):
 		gs.level_number = n
 		var game: Node = load("res://scenes/game.tscn").instantiate()
@@ -311,10 +403,77 @@ func _test_every_level_boots() -> void:
 			bad.append(n)
 		elif game.config.no_cops and get_tree().get_nodes_in_group("cops").size() > 0:
 			bad.append(n)
+		else:
+			var why := await _play_through(game)
+			if why != "":
+				lost.append([n, why])
 		game.queue_free()
 		await get_tree().process_frame
 		await get_tree().process_frame
 	check(bad.is_empty(), "todos los temas arrancan con su giro (fallan: %s)" % [bad])
+	check(lost.is_empty(), "y los 19 se pueden recorrer y terminar (fallan: %s)" % [lost])
+
+func _reaches(level: LevelBuilder, from: Vector3, to: Vector3, slack: float = 3.5) -> bool:
+	var path := NavigationServer3D.map_get_path(level.get_world_3d().navigation_map, from, to, true)
+	if path.is_empty():
+		return false
+	var d := path[-1] - to
+	return Vector2(d.x, d.z).length() < slack
+
+## Juega el tema salteando la corrida: todo alcanzable, se junta todo, cae el jefe, se abre la salida y se sube.
+func _play_through(game: Node) -> String:
+	var level: LevelBuilder = game.level
+	var player: Player = game.player
+	var director: CogolloDirector = game.director
+	var twist: LevelTwist = game.twist
+	game.spawner.cap = 0
+	for c in get_tree().get_nodes_in_group("cops"):
+		c.queue_free()
+	var from := player.global_position
+	for xf in level.escape_candidates:
+		if not _reaches(level, from, xf * Vector3(0, 0, 3.0)):
+			return "parada inalcanzable en %s" % xf.origin
+	for q in level.spawn_points:
+		if not _reaches(level, from, q):
+			return "esquina inalcanzable en %s" % q
+	var total: int = game.config.cogollos
+	for i in total:
+		var act := director.active()
+		var c: Cogollo = act[0] if not act.is_empty() else director.spawn_one()
+		if not level.contains(c.global_position, 0.0):
+			return "cogollo %d afuera del mapa %s" % [i, c.global_position]
+		if not _reaches(level, from, c.global_position):
+			return "cogollo %d inalcanzable %s" % [i, c.global_position]
+		c._on_body_entered(player)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		if director.requires_delivery:
+			director.deliver()
+	for i in 4:
+		await get_tree().physics_frame
+	if director.count < total:
+		return "juntó %d/%d" % [director.count, total]
+	if twist.name == "Twist_jefe":
+		if game.escape != null:
+			return "la parada se abrió con el jefe parado"
+		if twist.boss == null:
+			twist._enter_boss()
+		for i in twist.max_hp:
+			twist.boss.shielded = false
+			twist.boss.stun(1.0, true)
+		var t1 := Time.get_ticks_msec()
+		while game.escape == null and Time.get_ticks_msec() - t1 < 6000:
+			await get_tree().physics_frame
+	if game.escape == null:
+		return "no se abrió la salida"
+	var won := {"v": false}
+	gs.player_escaped.connect(func(): won.v = true, CONNECT_ONE_SHOT)
+	game.escape.wait_time = 0.1
+	player.global_position = game.escape.global_position + Vector3(0, 0.3, 0)
+	var t0 := Time.get_ticks_msec()
+	while not won.v and not gs.game_over and Time.get_ticks_msec() - t0 < 4000:
+		await get_tree().physics_frame
+	return "" if won.v else "no pudo subir (%s)" % gs.game_over
 
 func _test_game_smoke() -> void:
 	print("[partida]")
@@ -336,6 +495,9 @@ func _test_game_smoke() -> void:
 	check(player.stats.id == &"briz", "con el personaje elegido")
 	check(player.find_child("Weapon", true, false) != null, "Briz lleva el arma en la mano")
 	check(level.escape_candidates.size() == 4, "hay 4 paradas candidatas")
+	check(get_tree().get_nodes_in_group("cops").is_empty() and game.spawner.cap == 0, "el tema 1 arranca sin polis: primero aprendés el ritmo")
+	game.spawner.cap = -1
+	game.spawner._check = 0.0
 	var want_cops: int = game.config.cops_per_heat[0]
 	for i in 120:  # salen de a uno (cada 0.12 s) para no trabar el frame
 		if get_tree().get_nodes_in_group("cops").size() >= want_cops:
@@ -435,6 +597,9 @@ func _test_game_smoke() -> void:
 	target.global_position = player.global_position + Vector3(8, 0, 0)
 	await _hold(&"shoot", 2)
 	check(get_tree().get_nodes_in_group("smoke_balls").size() == 1, "click izquierdo tira una bola")
+	if not get_tree().get_nodes_in_group("smoke_balls").is_empty():  # viaja horizontal: queda a la altura de la boca
+		var ball_y: float = (get_tree().get_nodes_in_group("smoke_balls")[0] as Node3D).global_position.y
+		check(absf(ball_y - pose.mouth_position().y) < 0.2, "la bola sale de la boca (%.2f m de diferencia)" % absf(ball_y - pose.mouth_position().y))
 	var spent := player.stats.max_power - player.power  # en el beat cuesta la mitad (depende de cuándo cayó el click)
 	check(is_equal_approx(spent, player.stats.ball_cost) or is_equal_approx(spent, player.stats.ball_cost * Player.ON_BEAT_BALL_COST), "y gasta poder (%.1f)" % spent)
 	for i in 60:
@@ -499,6 +664,17 @@ func _test_game_smoke() -> void:
 	await _hold(&"spray", 200)
 	check(player.power <= 0.0 and not player.spraying, "el chorro se corta sin poder")
 	target.set_physics_process(true)
+
+	# esquive: un pasito en el beat pegado a un poli que te persigue lo deja pagando
+	target.set_physics_process(false)
+	target.state = Cop.State.CHASE
+	target.global_position = player.global_position + Vector3(1.8, 0, 0)
+	var dodges := {"n": 0}
+	player.dodged.connect(func(_c): dodges.n += 1, CONNECT_ONE_SHOT)
+	player._try_dodge(Music.Hit.PERFECT)
+	check(dodges.n == 1, "el pasito en el beat al lado de un poli es un ¡ZAFASTE!")
+	target.set_physics_process(true)
+	target.global_position = level.spawn_points[0]
 
 	# un poli al lado, de frente, lo ve, lo persigue y lo agarra
 	var cop: Cop = get_tree().get_nodes_in_group("cops")[0]

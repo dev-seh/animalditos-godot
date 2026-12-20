@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://diadx17jsilli"
 path.s3tc="res://.godot/imported/Rooftiles.jpg-11ca044500d9ffb5af964a26ad7b2ee8.s3tc.ctex"
+path.etc2="res://.godot/imported/Rooftiles.jpg-11ca044500d9ffb5af964a26ad7b2ee8.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/busstop/Rooftiles.jpg"
-dest_files=["res://.godot/imported/Rooftiles.jpg-11ca044500d9ffb5af964a26ad7b2ee8.s3tc.ctex"]
+dest_files=["res://.godot/imported/Rooftiles.jpg-11ca044500d9ffb5af964a26ad7b2ee8.s3tc.ctex", "res://.godot/imported/Rooftiles.jpg-11ca044500d9ffb5af964a26ad7b2ee8.etc2.ctex"]
 
 [params]
 

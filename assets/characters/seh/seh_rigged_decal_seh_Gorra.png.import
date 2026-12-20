@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://both6tmnq0jji"
 path.s3tc="res://.godot/imported/seh_rigged_decal_seh_Gorra.png-05779574176b7e1b1dfd5186601aa623.s3tc.ctex"
+path.etc2="res://.godot/imported/seh_rigged_decal_seh_Gorra.png-05779574176b7e1b1dfd5186601aa623.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/seh/seh_rigged_decal_seh_Gorra.png"
-dest_files=["res://.godot/imported/seh_rigged_decal_seh_Gorra.png-05779574176b7e1b1dfd5186601aa623.s3tc.ctex"]
+dest_files=["res://.godot/imported/seh_rigged_decal_seh_Gorra.png-05779574176b7e1b1dfd5186601aa623.s3tc.ctex", "res://.godot/imported/seh_rigged_decal_seh_Gorra.png-05779574176b7e1b1dfd5186601aa623.etc2.ctex"]
 
 [params]
 

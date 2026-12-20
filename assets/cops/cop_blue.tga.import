@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://kfs8u8eym113"
 path.s3tc="res://.godot/imported/cop_blue.tga-d9f59c9c027f6ec1a3d2842b0f4fc7a7.s3tc.ctex"
+path.etc2="res://.godot/imported/cop_blue.tga-d9f59c9c027f6ec1a3d2842b0f4fc7a7.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/cops/cop_blue.tga"
-dest_files=["res://.godot/imported/cop_blue.tga-d9f59c9c027f6ec1a3d2842b0f4fc7a7.s3tc.ctex"]
+dest_files=["res://.godot/imported/cop_blue.tga-d9f59c9c027f6ec1a3d2842b0f4fc7a7.s3tc.ctex", "res://.godot/imported/cop_blue.tga-d9f59c9c027f6ec1a3d2842b0f4fc7a7.etc2.ctex"]
 
 [params]
 

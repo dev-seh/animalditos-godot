@@ -35,7 +35,7 @@ target_desired_distance = 0.9
 path_max_distance = 3.0
 
 [node name="Indicator" type="Label3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.7, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.1, 0)
 billboard = 1
 no_depth_test = true
 font_size = 128

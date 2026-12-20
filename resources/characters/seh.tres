@@ -14,7 +14,7 @@ Sprint más veloz, se cansa antes."
 model_scene = ExtResource("2")
 anim_library = ExtResource("3")
 weapon_mesh = ExtResource("4")
-weapon_scale = 0.741
+weapon_scale = 0.936
 model_scale = 0.243
 walk_speed = 2.6
 run_speed = 5.8

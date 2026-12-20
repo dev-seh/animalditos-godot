@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://4040hcgs5g13"
 path.s3tc="res://.godot/imported/seh_rigged_decal_seh_A.png-325b4bbe4a7a1464bbf5b135824e1b95.s3tc.ctex"
+path.etc2="res://.godot/imported/seh_rigged_decal_seh_A.png-325b4bbe4a7a1464bbf5b135824e1b95.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/seh/seh_rigged_decal_seh_A.png"
-dest_files=["res://.godot/imported/seh_rigged_decal_seh_A.png-325b4bbe4a7a1464bbf5b135824e1b95.s3tc.ctex"]
+dest_files=["res://.godot/imported/seh_rigged_decal_seh_A.png-325b4bbe4a7a1464bbf5b135824e1b95.s3tc.ctex", "res://.godot/imported/seh_rigged_decal_seh_A.png-325b4bbe4a7a1464bbf5b135824e1b95.etc2.ctex"]
 
 [params]
 

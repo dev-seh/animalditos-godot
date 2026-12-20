@@ -6,6 +6,8 @@ signal progress_changed(value: float)  ## 0..1, -1 = afuera
 signal boarded(stop: EscapePoint)      ## llegó el bondi a ESTA parada (antes de terminar la partida)
 
 var label_text: String = "PARADA"
+var is_home: bool = false     ## Lowrider / El Tiempo Pasa: se llega a casa, no hay bondi
+var area_size := Vector3(7, 3, 6)
 var color: Color = Color(1.0, 0.85, 0.2)
 
 @export var wait_time: float = 3.0
@@ -24,7 +26,7 @@ func _ready() -> void:
 	monitorable = false
 	var cs := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(7, 3, 6)
+	box.size = area_size
 	cs.shape = box
 	cs.position = Vector3(0, 1.5, 0.5)
 	add_child(cs)
@@ -88,7 +90,7 @@ func _cop_chasing_near() -> bool:
 func _bus_arrives() -> void:
 	boarded.emit(self)
 	GameState.escape()
-	if _level == null:
+	if _level == null or is_home:
 		return
 	# el bondi entra desde un costado y frena en la parada
 	var bus := _level.spawn_prop(get_parent(), "Bus", Vector3.ZERO, 0.0, 1.0, 0.0)

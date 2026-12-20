@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://c403omn8gjs5l"
 path.s3tc="res://.godot/imported/seh_rigged_Velez.png-76aae454917f805c3602683677319d27.s3tc.ctex"
+path.etc2="res://.godot/imported/seh_rigged_Velez.png-76aae454917f805c3602683677319d27.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/seh/seh_rigged_Velez.png"
-dest_files=["res://.godot/imported/seh_rigged_Velez.png-76aae454917f805c3602683677319d27.s3tc.ctex"]
+dest_files=["res://.godot/imported/seh_rigged_Velez.png-76aae454917f805c3602683677319d27.s3tc.ctex", "res://.godot/imported/seh_rigged_Velez.png-76aae454917f805c3602683677319d27.etc2.ctex"]
 
 [params]
 

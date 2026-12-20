@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://blm0258yf8ov3"
 path.s3tc="res://.godot/imported/SehWithSword_0.png-91e348287a7b0afb2914acb42a8b7ace.s3tc.ctex"
+path.etc2="res://.godot/imported/SehWithSword_0.png-91e348287a7b0afb2914acb42a8b7ace.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/seh/SehWithSword_0.png"
-dest_files=["res://.godot/imported/SehWithSword_0.png-91e348287a7b0afb2914acb42a8b7ace.s3tc.ctex"]
+dest_files=["res://.godot/imported/SehWithSword_0.png-91e348287a7b0afb2914acb42a8b7ace.s3tc.ctex", "res://.godot/imported/SehWithSword_0.png-91e348287a7b0afb2914acb42a8b7ace.etc2.ctex"]
 
 [params]
 

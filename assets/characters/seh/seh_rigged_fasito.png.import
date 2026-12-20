@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://ccdcfevlyuwtu"
 path.s3tc="res://.godot/imported/seh_rigged_fasito.png-5579ac3eade12c135a07a6a2f26946a8.s3tc.ctex"
+path.etc2="res://.godot/imported/seh_rigged_fasito.png-5579ac3eade12c135a07a6a2f26946a8.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/seh/seh_rigged_fasito.png"
-dest_files=["res://.godot/imported/seh_rigged_fasito.png-5579ac3eade12c135a07a6a2f26946a8.s3tc.ctex"]
+dest_files=["res://.godot/imported/seh_rigged_fasito.png-5579ac3eade12c135a07a6a2f26946a8.s3tc.ctex", "res://.godot/imported/seh_rigged_fasito.png-5579ac3eade12c135a07a6a2f26946a8.etc2.ctex"]
 
 [params]
 

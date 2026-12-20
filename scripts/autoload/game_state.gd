@@ -38,6 +38,7 @@ var menu_screen: StringName = &"title"  ## a qué pantalla vuelve el menú
 var gamepad: bool = false    ## último dispositivo usado (para mostrar los controles correctos)
 var recent_errors: Array[float] = []    ## seg de error de los últimos pasitos (para calibrar)
 var vision_mult: float = 1.0 ## lo tocan los giros del nivel: noche, velón, zen... (× distancia de visión de los polis)
+var song_vision: float = 1.0 ## en las partes calmas del tema los polis aflojan; en el estribillo miran más lejos
 var _last_hit_beat: int = -100
 var _seen_this_frame: bool = false
 var _unseen_time: float = 0.0
@@ -108,6 +109,7 @@ func reset_run() -> void:
 	flow = false
 	run_time = 0.0
 	vision_mult = 1.0
+	song_vision = 1.0
 	_unseen_time = 0.0
 	_last_hit_beat = -100
 	heat_changed.emit(heat_level, heat_meter)

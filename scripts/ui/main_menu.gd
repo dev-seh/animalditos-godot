@@ -274,10 +274,8 @@ func _select(n: int) -> void:
 	var unlocked := Progress.is_unlocked(n)
 	_d_number.text = "TEMA %d DE %d" % [n, LevelConfig.count()]
 	_d_title.text = String(t.get("title", "")).to_upper() if unlocked else "? ? ?"
-	var polis := c.cops_per_heat[0]
-	_d_info.text = ("%s  ·  %d BPM\nJuntá %d cogollos  ·  Barrio %dx%d  ·  %d polis al arrancar%s" % [
-		UiTheme.fmt_time(float(t.get("duration", 0))), roundi(float(t.get("bpm", 0))), c.cogollos,
-		c.blocks, c.blocks, polis, "  ·  patrulleros" if c.cars_per_heat[3] > 0 else ""]) if unlocked \
+	_d_info.text = ("%s  ·  %d BPM\n%s" % [
+		UiTheme.fmt_time(float(t.get("duration", 0))), roundi(float(t.get("bpm", 0))), c.goal_text()]) if unlocked \
 		else "Escapá en el tema %d para desbloquearlo." % (n - 1)
 	var d := Progress.level_data(n)
 	_d_best.text = ("Récord: %s  ·  Mejor combo: x%d  ·  Jugado %d %s" % [

@@ -35,8 +35,10 @@ var _escape_bar: ProgressBar
 var _escape_label: Label
 var _center_big: Label
 var _intro_card: PanelContainer
+const TOAST_TOP := 186.0
 var _toasts: VBoxContainer
 var _markers: ObjectiveMarkers
+var _minimap: Minimap
 var _vignette: ColorRect
 var _loading: Label
 var _pause: Control
@@ -50,6 +52,15 @@ var _count_tw: Tween
 var _cog_tw: Tween
 var _danger: float = 0.0
 var _play_layer: Control
+var task: String = ""            ## objetivo del momento que pone el giro (pisa "Juntá los cogollos")
+var win_text: String = "Te subiste al bondi"
+var _line_box: PanelContainer    ## diálogo de la historia
+var _line_who: Label
+var _line_text: Label
+var _line_tw: Tween
+var _boss_box: VBoxContainer
+var _boss_name: Label
+var _boss_bar: ProgressBar
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -86,7 +97,14 @@ func _ready() -> void:
 	_build_heat_panel(layer)
 	_build_rhythm_panel(layer)
 	_build_center(layer)
+	_build_line(layer)
 	_build_hint(layer)
+	_minimap = Minimap.new()
+	_minimap.visible = false
+	layer.add_child(_minimap)  # su _ready le da el tamaño: el preset va después
+	_minimap.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_minimap.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_minimap.grow_vertical = Control.GROW_DIRECTION_BEGIN
 
 	_loading = UiTheme.label("Armando el barrio...", 36, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	_loading.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
@@ -118,14 +136,20 @@ func bind(p: Player, d: CogolloDirector, c: LevelConfig) -> void:
 	_loading.visible = false
 	_markers.camera = p.camera
 	_markers.player = p
+	_minimap.player = p
+	_minimap.level = get_tree().get_first_node_in_group(&"level") as LevelBuilder
+	_minimap.visible = _minimap.level != null
+	_minimap.yaw = deg_to_rad(float(FollowCamera.PRESETS.get(StringName(c.camera.get("preset", "clasica")), {}).get("yaw", 0.0)))
 	player.stamina_changed.connect(_on_stamina)
 	player.power_changed.connect(_on_power)
 	player.rhythm_hit.connect(_on_rhythm_hit)
-	director.spawned.connect(func(cog): _markers.add_target(cog, UiTheme.GREEN, &"cogollo"))
+	director.spawned.connect(func(cog): _markers.add_target(cog, cog.item_color(), &"cogollo"))
 	director.collected.connect(_on_cogollo)
 	var t := c.track
 	_song_label.text = "%02d · %s" % [c.number, String(t.get("title", "?")).to_upper()]
 	_cog_count.text = "0 / %d" % c.cogollos
+	if c.item != &"cogollo":
+		_cog_count.add_theme_color_override("font_color", Cogollo.ITEM_COLORS[c.item])
 	_on_power(0.0, player.stats.max_power, false)
 	_update_hint()
 
@@ -133,6 +157,7 @@ func set_escape(e: EscapePoint) -> void:
 	escape = e
 	escape.progress_changed.connect(_on_escape_progress)
 	_markers.add_target(e, UiTheme.ACCENT, &"bus")
+	_minimap.escape = e
 
 # --- construcción -----------------------------------------------------------------
 
@@ -194,7 +219,16 @@ func _build_song_panel(layer: Control) -> void:
 	cog.add_child(_cog_icon)
 	_cog_count = UiTheme.label("", 40, UiTheme.GREEN)
 	cog.add_child(_cog_count)
-	_cog_sub = UiTheme.label("", 18, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	_cog_sub = UiTheme.label("", 22, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	_cog_sub.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var sub_bg := StyleBoxFlat.new()   # se tiene que leer arriba de cualquier piso (de día era blanco sobre blanco)
+	sub_bg.bg_color = Color(0.05, 0.04, 0.1, 0.62)
+	sub_bg.set_corner_radius_all(8)
+	sub_bg.content_margin_left = 14
+	sub_bg.content_margin_right = 14
+	sub_bg.content_margin_top = 3
+	sub_bg.content_margin_bottom = 3
+	_cog_sub.add_theme_stylebox_override("normal", sub_bg)
 	v.add_child(_cog_sub)
 
 func _build_heat_panel(layer: Control) -> void:
@@ -251,13 +285,64 @@ func _build_center(layer: Control) -> void:
 	layer.add_child(_intro_card)
 
 	_toasts = VBoxContainer.new()
-	_toasts.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	# arriba, debajo del contador: el centro queda libre para jugar y abajo habla la historia
+	_toasts.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_toasts.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_toasts.offset_top = 90
-	_toasts.offset_bottom = 90
+	_toasts.offset_top = TOAST_TOP
+	_toasts.offset_bottom = TOAST_TOP
 	_toasts.alignment = BoxContainer.ALIGNMENT_BEGIN
 	_toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(_toasts)
+
+## Diálogo: franja abajo, arriba del ritmo. Seh celeste, Briz naranja.
+func _build_line(layer: Control) -> void:
+	_line_box = PanelContainer.new()
+	var strip := CenterContainer.new()   # centra solo aunque cambie el largo de la frase
+	strip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	strip.offset_top = -220
+	strip.offset_bottom = -140
+	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(strip)
+	_line_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_line_box.modulate.a = 0.0
+	strip.add_child(_line_box)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	_line_box.add_child(row)
+	_line_who = UiTheme.label("", 24, UiTheme.ACCENT)
+	row.add_child(_line_who)
+	_line_text = UiTheme.label("", 24, UiTheme.TEXT)
+	row.add_child(_line_text)
+	# vida del jefe, arriba
+	_boss_box = VBoxContainer.new()
+	_boss_box.visible = false
+	_boss_name = UiTheme.label("", 22, Color(1.0, 0.45, 0.8), HORIZONTAL_ALIGNMENT_CENTER)
+	_boss_box.add_child(_boss_name)
+	_boss_bar = _bar(Vector2(420, 16), Color(1.0, 0.35, 0.7))
+	_boss_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_boss_box.add_child(_boss_bar)
+	_cog_sub.get_parent().add_child(_boss_box)
+
+func show_line(who: String, text: String) -> void:
+	_line_who.text = who.to_upper()
+	_line_who.visible = who != ""
+	_line_who.add_theme_color_override("font_color", Color(0.55, 0.85, 1.0) if who == "Seh" else Color(1.0, 0.68, 0.45))
+	_line_text.text = text
+	if _line_tw: _line_tw.kill()
+	_line_tw = create_tween()
+	_line_tw.tween_property(_line_box, "modulate:a", 1.0, 0.12)
+
+func hide_line() -> void:
+	if _line_tw: _line_tw.kill()
+	_line_tw = create_tween()
+	_line_tw.tween_property(_line_box, "modulate:a", 0.0, 0.25)
+
+func set_boss(boss_name: String, hp: int, max_hp: int) -> void:
+	_boss_box.visible = hp > 0
+	_toasts.offset_top = 262 if hp > 0 else TOAST_TOP
+	_boss_name.text = boss_name
+	_boss_bar.max_value = max_hp
+	create_tween().tween_property(_boss_bar, "value", float(hp), 0.3)
 
 func _build_hint(layer: Control) -> void:
 	_hint = UiTheme.label("", 16, UiTheme.DIM)
@@ -301,12 +386,14 @@ func _process(delta: float) -> void:
 		_song_time.text = "-" + UiTheme.fmt_time(dur - t) if not GameState.overtime else "TIEMPO EXTRA"
 	if director and GameState.playing():
 		if escape:
-			_cog_sub.text = "¡Andá a la PARADA!"
+			_cog_sub.text = task if task != "" else "¡Andá a %s!" % ("CASA" if escape.is_home else "la PARADA")
+		elif task != "":
+			_cog_sub.text = task
 		elif director.active().is_empty():
 			var next := director.next_spawn_in(t)
-			_cog_sub.text = "Próximo cogollo en %d s" % ceili(next) if next >= 0.0 else ""
+			_cog_sub.text = "%s %s en %d s" % ["Próxima" if config.item == &"alhaja" else "Próximo", config.item_text(0), ceili(next)] if next >= 0.0 else ""
 		else:
-			_cog_sub.text = "Juntá los cogollos"
+			_cog_sub.text = config.item_text(2)
 	# viñeta roja cuando te persiguen / bardo alto
 	var want := 0.0
 	if player.chased: want = 0.5
@@ -438,10 +525,7 @@ func show_intro(c: LevelConfig) -> void:
 	_intro_card.add_child(v)
 	v.add_child(UiTheme.label("ERROR 404  ·  CAPÍTULO %d DE %d" % [c.number, LevelConfig.count()], 18, UiTheme.DIM, HORIZONTAL_ALIGNMENT_CENTER))
 	v.add_child(UiTheme.label(String(c.track.get("title", "")).to_upper(), 48, UiTheme.ACCENT, HORIZONTAL_ALIGNMENT_CENTER))
-	for line in c.intro_lines:
-		v.add_child(_story_label(line, 19))
 	v.add_child(UiTheme.label(c.goal_text(), 20, UiTheme.GREEN, HORIZONTAL_ALIGNMENT_CENTER))
-	_intro_card.offset_top = -330 - 30 * c.intro_lines.size()
 	UiTheme.appear(_intro_card, 0.3)
 
 ## Línea de diálogo "Seh: ..." con el nombre resaltado.
@@ -562,7 +646,7 @@ func show_results(escaped: bool, reason: String, new_medals: Array, has_next: bo
 	var box := _results_box
 	var title := "¡ESCAPASTE!" if escaped else "¡TE AGARRARON!"
 	box.add_child(UiTheme.label(title, 56, UiTheme.GREEN if escaped else UiTheme.RED, HORIZONTAL_ALIGNMENT_CENTER))
-	var sub := ("Te subiste al bondi" + (" en tiempo extra" if GameState.overtime else "")) if escaped else reason
+	var sub := (win_text + (" en tiempo extra" if GameState.overtime else "")) if escaped else reason
 	box.add_child(UiTheme.label(sub, 22, UiTheme.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
 	box.add_child(UiTheme.label("%02d · %s" % [config.number, String(config.track.get("title", ""))], 18, UiTheme.DIM, HORIZONTAL_ALIGNMENT_CENTER))
 	if escaped:
@@ -577,7 +661,7 @@ func show_results(escaped: bool, reason: String, new_medals: Array, has_next: bo
 	var data := Progress.level_data(config.number)
 	var rows := [
 		["Tiempo", UiTheme.fmt_time(GameState.run_time)],
-		["Cogollos", "%d / %d" % [director.count if director else 0, config.cogollos]],
+		[config.item_text(1).capitalize(), "%d / %d" % [director.count if director else 0, config.cogollos]],
 		["Mejor combo", "x%d" % GameState.best_combo],
 		["Récord", UiTheme.fmt_time(float(data.get("best_time", -1.0)))],
 	]

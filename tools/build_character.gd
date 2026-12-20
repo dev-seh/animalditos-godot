@@ -2,7 +2,7 @@
 ##  - El esqueleto sale del FBX de Mixamo (mismas rotaciones de reposo -> las anims.res siguen sirviendo);
 ##    sólo se mueven las articulaciones a donde quedaron en el .glb (encajadas en la malla).
 ##  - La malla se re-mapea a ese esqueleto por nombre de hueso.
-## Uso: godot --headless --path . -s tools/build_character.gd -- <seh|briz>
+## Uso: godot --headless --path . -s tools/build_character.gd -- <seh|briz|oink>
 ## Salida: res://assets/characters/<c>/<c>_model.tscn (+ <c>_body.res)
 extends SceneTree
 
@@ -17,6 +17,8 @@ const CONFIG := {
 		"weapon_out": "res://assets/characters/seh/seh_weapon.res"},
 	"briz": {"glb": "res://assets/characters/briz/briz_rigged.glb", "skeleton": "res://assets/characters/briz/anim_Run.fbx",
 		"weapon_out": "res://assets/characters/briz/briz_weapon.res"},
+	# poli chancho: sin arma, esqueleto Mixamo de Seh (usa sus animaciones)
+	"oink": {"glb": "res://assets/characters/oink/oink_rigged.glb", "skeleton": "res://assets/characters/seh/anim_Run.fbx"},
 }
 
 func _init() -> void:
@@ -84,6 +86,10 @@ func _init() -> void:
 		for v in verts: nv.append(mesh_to_skel * v)
 		var nb := PackedInt32Array()
 		for x in bones: nb.append(remap[x])
+		if cfg.has("weapon_out"):
+			var nw: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+			for side in ["Right", "Left"]: _make_fist(n, side, nv, nb, nw)
+			arr[Mesh.ARRAY_WEIGHTS] = nw
 		arr[Mesh.ARRAY_VERTEX] = nv
 		arr[Mesh.ARRAY_BONES] = nb
 		tris += (arr[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
@@ -144,6 +150,37 @@ func _init() -> void:
 			fix.origin, cfg.weapon_out, ResourceSaver.save(wout, cfg.weapon_out)])
 	root.free(); src.free(); glb.free()
 	quit()
+
+## Cierra la mano en puño (el esqueleto no tiene dedos y los dos llevan siempre el churro) y la pega entera al
+## hueso de la mano (los pesos automáticos dejaban parte en el antebrazo y se quebraba la muñeca).
+## Espacio de la mano en largos de antebrazo: x = nudillos, y = dedos, +z = palma. Ver PALM en weapon_pose.gd.
+const FIST_Y := 0.45       # nudillos: desde acá se doblan los dedos
+const FIST_Z := 0.05       # centro del grosor de la palma
+const FIST_RADIUS := 0.3   # radio del doblez (churro + medio grosor de los dedos)
+func _make_fist(s: Skeleton3D, side: String, verts: PackedVector3Array, bones: PackedInt32Array, weights: PackedFloat32Array) -> void:
+	var hb := s.find_bone("mixamorig_%sHand" % side)
+	var fb := s.find_bone("mixamorig_%sForeArm" % side)
+	var rest := s.get_bone_global_rest(hb)
+	var inv := rest.affine_inverse()
+	var unit := rest.origin.distance_to(s.get_bone_global_rest(fb).origin)
+	var per := bones.size() / verts.size()
+	var count := 0
+	for i in verts.size():
+		var own := 0.0
+		for k in per:
+			if bones[i * per + k] == hb or bones[i * per + k] == fb: own += weights[i * per + k]
+		var p := inv * verts[i] / unit
+		if own < 0.5 or p.y < -0.15 or p.y > 1.3 or absf(p.x) > 0.8 or absf(p.z) > 0.8: continue
+		var w := smoothstep(-0.15, 0.15, p.y)
+		for k in per:
+			bones[i * per + k] = [hb, fb][k] if k < 2 else 0
+			weights[i * per + k] = [w, 1.0 - w][k] if k < 2 else 0.0
+		if p.y > FIST_Y:
+			var ang := (p.y - FIST_Y) / FIST_RADIUS
+			var rad := FIST_RADIUS - (p.z - FIST_Z)
+			verts[i] = rest * (Vector3(p.x, FIST_Y + rad * sin(ang), FIST_Z + FIST_RADIUS - rad * cos(ang)) * unit)
+			count += 1
+	print("puño %s: %d vértices doblados" % [side, count])
 
 func _global(node: Node) -> Transform3D:
 	var t := Transform3D.IDENTITY

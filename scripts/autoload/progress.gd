@@ -17,6 +17,7 @@ var settings := {
 	"audio_offset_ms": 0.0,  ## + = el juego espera más (si sentís que el beat llega tarde)
 	"beat_assist": false,    ## ventana de ritmo más grande
 	"beat_pulse": true,      ## la cámara y el HUD laten con el beat
+	"reduce_flash": false,   ## sin glitch ni destellos: tintes suaves
 	"fullscreen": false,
 	"character": "seh",
 	"quality": "alto",       ## alto | medio | bajo (ver apply_settings)
@@ -114,7 +115,7 @@ func _apply_quality() -> void:
 		q = "alto"
 		settings.quality = q
 	var root := get_tree().root
-	root.msaa_3d = Viewport.MSAA_2X if q == "alto" else Viewport.MSAA_DISABLED
+	root.msaa_3d = Viewport.MSAA_4X if q == "alto" else Viewport.MSAA_DISABLED
 	root.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if q == "medio" else Viewport.SCREEN_SPACE_AA_DISABLED
 	root.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if q == "bajo" else Viewport.SCALING_3D_MODE_BILINEAR
 	root.scaling_3d_scale = 0.75 if q == "bajo" else 1.0

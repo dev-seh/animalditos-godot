@@ -30,6 +30,7 @@ func _ready() -> void:
 	v.add_child(_suggest)
 	_check(v, "Ventana de ritmo amplia (más fácil)", "beat_assist")
 	_check(v, "La cámara y los cogollos laten con el beat", "beat_pulse")
+	_check(v, "Reducir destellos (sin glitch de pantalla)", "reduce_flash")
 	_check(v, "Pantalla completa", "fullscreen")
 	_check(v, "VSync (sin cortes de imagen; apagalo si sentís retraso)", "vsync")
 	_quality_row(v)

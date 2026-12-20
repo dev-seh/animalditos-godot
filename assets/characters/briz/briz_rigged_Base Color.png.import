@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://o2jq232tuto2"
 path.s3tc="res://.godot/imported/briz_rigged_Base Color.png-296d28a8582aa0b847a69c907dc5ff28.s3tc.ctex"
+path.etc2="res://.godot/imported/briz_rigged_Base Color.png-296d28a8582aa0b847a69c907dc5ff28.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/briz/briz_rigged_Base Color.png"
-dest_files=["res://.godot/imported/briz_rigged_Base Color.png-296d28a8582aa0b847a69c907dc5ff28.s3tc.ctex"]
+dest_files=["res://.godot/imported/briz_rigged_Base Color.png-296d28a8582aa0b847a69c907dc5ff28.s3tc.ctex", "res://.godot/imported/briz_rigged_Base Color.png-296d28a8582aa0b847a69c907dc5ff28.etc2.ctex"]
 
 [params]
 

@@ -41,11 +41,15 @@ func _ready() -> void:
 	cs.position.y = 0.8
 	body.add_child(cs)
 	add_child(body)
-	_snap(0.0)
+	if curve:
+		_snap(0.0)
 
 ## El humo le tapa el parabrisas: frena y no ve.
 func blind(seconds: float) -> void:
 	_blind_left = seconds
+
+func is_blind() -> bool:
+	return _blind_left > 0.0
 
 func _make_light(c: Color, pos: Vector3) -> OmniLight3D:
 	var l := OmniLight3D.new()

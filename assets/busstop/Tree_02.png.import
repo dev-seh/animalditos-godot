@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://b4mrb56j30qba"
 path.s3tc="res://.godot/imported/Tree_02.png-3bf5635bff45dce53db3130000f9f748.s3tc.ctex"
+path.etc2="res://.godot/imported/Tree_02.png-3bf5635bff45dce53db3130000f9f748.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/busstop/Tree_02.png"
-dest_files=["res://.godot/imported/Tree_02.png-3bf5635bff45dce53db3130000f9f748.s3tc.ctex"]
+dest_files=["res://.godot/imported/Tree_02.png-3bf5635bff45dce53db3130000f9f748.s3tc.ctex", "res://.godot/imported/Tree_02.png-3bf5635bff45dce53db3130000f9f748.etc2.ctex"]
 
 [params]
 

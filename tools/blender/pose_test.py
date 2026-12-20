@@ -10,7 +10,7 @@ arm, body = bpy.data.objects["Armature"], bpy.data.objects["Body"]
 for o in bpy.data.objects:
     if o.type == "MESH" and o is not body: o.hide_render = True
 for anim_file, frames in (("anim_Fast Run.fbx", (5, 12)), ("anim_Look Behind Run.fbx", (10,)), ("anim_Run.fbx", (8,))):
-    path = os.path.join(C.PROJECT, f"assets/characters/{who}", anim_file)
+    path = os.path.join(C.PROJECT, f"assets/characters/{'seh' if who == 'oink' else who}", anim_file)
     if not os.path.exists(path): continue
     new = C.import_fbx(path)
     act = [o for o in new if o.type == "ARMATURE"][0].animation_data.action

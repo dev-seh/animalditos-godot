@@ -8,6 +8,7 @@ extends Node
 signal beat(n: int)
 signal bar(n: int)
 signal song_finished
+signal drop(bar: int)   ## el tema "entra" acá (data/song_map.json)
 
 enum Hit { MISS, GOOD, PERFECT }
 
@@ -22,6 +23,11 @@ var beat_offset: float = 0.0
 var period: float = 60.0 / 95.0
 var loop: bool = false
 var last_error: float = 0.0      ## seg respecto del beat más cercano en el último judge() (+ = tarde)
+
+const SONG_MAP := "res://data/song_map.json"   ## tools/audio/analyze_songs.py
+var _song_map := {}          ## número de tema -> {bars, drops}
+var _bars: Array = []
+var _drops: Array = []
 
 var _a: AudioStreamPlayer
 var _b: AudioStreamPlayer
@@ -39,6 +45,10 @@ var _fade_tw: Tween
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_setup_buses()
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(SONG_MAP)) if FileAccess.file_exists(SONG_MAP) else null
+	if parsed is Dictionary:
+		for s in parsed.get("songs", []):
+			_song_map[int(s.number)] = s
 	_a = _make_player()
 	_b = _make_player()
 	_cur = _a
@@ -53,6 +63,8 @@ func _ready() -> void:
 func _make_player() -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
 	p.bus = &"Music"
+	# en la web el modo por defecto (sample) decodifica el tema entero al arrancar y la posición no sirve de reloj
+	p.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 	p.finished.connect(_on_finished.bind(p))
 	add_child(p)
 	return p
@@ -111,6 +123,14 @@ func preview(t: Dictionary, secs: float = 0.8) -> void:
 	_fade_tw.tween_property(old, "volume_db", -40.0, secs)
 	_fade_tw.chain().tween_callback(old.stop)
 
+## Silencio corto en medio del tema (colapso de Cobani): el reloj sigue, sólo baja el volumen y vuelve.
+func duck(secs: float) -> void:
+	if _fade_tw: _fade_tw.kill()
+	_fade_tw = create_tween()
+	_fade_tw.tween_property(_cur, "volume_db", -50.0, 0.12)
+	_fade_tw.tween_interval(maxf(secs - 0.3, 0.1))
+	_fade_tw.tween_property(_cur, "volume_db", 0.0, 0.18)
+
 func stop(secs: float = 0.0) -> void:
 	if _fade_tw: _fade_tw.kill()
 	if secs <= 0.0:
@@ -155,6 +175,9 @@ func _set_track(t: Dictionary) -> void:
 	bpm = maxf(float(t.get("bpm", 95.0)), 30.0)
 	beat_offset = float(t.get("beat_offset", 0.0))
 	period = 60.0 / bpm
+	var song: Dictionary = _song_map.get(int(t.get("number", 0)), {})
+	_bars = song.get("bars", [])
+	_drops = song.get("drops", [])
 
 func _on_finished(p: AudioStreamPlayer) -> void:
 	if p != _cur:
@@ -177,6 +200,17 @@ func song_time() -> float:
 
 func duration() -> float:
 	return float(track.get("duration", 0.0))
+
+## Avance del tema, 0..1.
+func progress() -> float:
+	return clampf(song_time() / maxf(duration(), 1.0), 0.0, 1.0) if is_playing() else 0.0
+
+## Energía 0..1 del compás `n` del tema (los silencios y puentes dan bajo, el estribillo alto).
+func energy_at(n: int) -> float:
+	return float(_bars[clampi(n, 0, _bars.size() - 1)]) if not _bars.is_empty() else 0.6
+
+func energy() -> float:
+	return energy_at(floori(beat_float() / BEATS_PER_BAR)) if is_playing() else 0.4
 
 func beat_float() -> float:
 	return (song_time() - beat_offset) / period
@@ -232,6 +266,8 @@ func _process(_delta: float) -> void:
 			beat.emit(b)
 			if b % BEATS_PER_BAR == 0:
 				bar.emit(b / BEATS_PER_BAR)
+				if _drops.has(float(b / BEATS_PER_BAR)):
+					drop.emit(b / BEATS_PER_BAR)
 
 # --- SFX ----------------------------------------------------------------------------
 
@@ -262,6 +298,13 @@ func _build_sfx() -> void:
 	_sfx[&"ui_back"] = _tone([[700.0, 0.04], [470.0, 0.07]], 0.3, 25.0)
 	_sfx[&"medal"] = _tone([[1046.0, 0.08], [1318.0, 0.08], [1568.0, 0.08], [2093.0, 0.35]], 0.4, 5.0)
 	_sfx[&"flow"] = _sweep(400.0, 1600.0, 0.35, 0.35)
+	# voces: blip corto por sílaba, cada uno con su tono (sfx(&"voice", tono))
+	_sfx[&"voice"] = _tone([[330.0, 0.045]], 0.32, 22.0, 0.04)
+	_sfx[&"hit"] = _tone([[150.0, 0.05], [70.0, 0.22]], 0.8, 12.0, 0.35)
+	_sfx[&"zap"] = _sweep(1800.0, 300.0, 0.16, 0.28)
+	_sfx[&"dodge"] = _sweep(500.0, 1500.0, 0.14, 0.3)
+	_sfx[&"collapse"] = _sweep(900.0, 40.0, 1.6, 0.6)
+	_sfx[&"engine"] = _sweep(120.0, 240.0, 0.3, 0.3)
 	_sfx[&"bus"] = _tone([[392.0, 0.25], [330.0, 0.45]], 0.5, 3.0, 0.05)
 
 ## Secuencia de notas [freq, seg] con envolvente exponencial; noise = mezcla de ruido (golpe).
