@@ -50,7 +50,12 @@ func _on_level_built() -> void:
 	add_child(player)
 	cam.target = player
 	cam.global_position = player.global_position
-	player.rhythm_hit.connect(func(hit, _e): cam.add_trauma(0.12 if hit != Music.Hit.MISS else 0.22))
+	player.rhythm_hit.connect(func(hit, _e):
+		if hit == Music.Hit.MISS:
+			cam.add_trauma(0.18)
+		else:
+			cam.add_trauma(0.1)
+			cam.dash_kick(1.0 if hit == Music.Hit.PERFECT else 0.6))
 
 	director = CogolloDirector.new()
 	add_child(director)

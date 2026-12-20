@@ -98,7 +98,7 @@ func _refresh_suggestion() -> void:
 		return
 	var err := GameState.average_error()
 	if is_nan(err):
-		_suggest.text = "Jugá un poco con pasitos (%s) y te sugiero una calibración" % UiTheme.key(&"beat")
+		_suggest.text = "Jugá un poco con pasitos (%s al beat) y te sugiero una calibración" % UiTheme.key(&"sprint")
 		_suggest.disabled = true
 	else:
 		var ms := roundi(float(Progress.settings.audio_offset_ms) + err * 1000.0)

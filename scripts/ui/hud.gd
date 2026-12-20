@@ -265,8 +265,8 @@ func _build_hint(layer: Control) -> void:
 
 func _update_hint() -> void:
 	var lines := [
-		"%s  pasito AL BEAT (combo)" % UiTheme.key(&"beat"),
-		"%s  sprint   ·   %s  fumar (carga humo)" % [UiTheme.key(&"sprint"), UiTheme.key(&"smoke")],
+		"%s  sprint  ·  apretalo AL BEAT: pasito + combo, sin cansarte" % UiTheme.key(&"sprint"),
+		"%s  fumar (carga humo)" % UiTheme.key(&"smoke"),
 		"%s  bola   ·   %s  chorro   ·   %s  pausa" % [UiTheme.key(&"shoot"), UiTheme.key(&"spray"), UiTheme.key(&"pause")],
 	]
 	_hint.text = "\n".join(lines)
@@ -402,7 +402,7 @@ func _on_rhythm_hit(hit: int, error: float) -> void:
 func _on_combo(combo: int, hit: int) -> void:
 	if combo < 2:
 		if combo == 0 and hit == -1 and _combo.text != "":
-			toast("Se cortó el combo: seguí el beat con %s" % UiTheme.key(&"beat"), UiTheme.DIM, 1.2)
+			toast("Se cortó el combo: seguí el beat con %s" % UiTheme.key(&"sprint"), UiTheme.DIM, 1.2)
 		_combo.text = ""
 		return
 	_combo.text = ("FLOW  x%d" if GameState.flow else "x%d  COMBO") % combo
@@ -417,7 +417,7 @@ func _on_combo(combo: int, hit: int) -> void:
 func _on_flow(on: bool) -> void:
 	if on:
 		Music.sfx(&"flow")
-		toast("¡EN FLOW!  más aguante y bolas a mitad de precio", UiTheme.GREEN)
+		toast("¡EN FLOW!  más rápido, más aguante y bolas a mitad de precio", UiTheme.GREEN)
 	else:
 		_combo.text = ""
 

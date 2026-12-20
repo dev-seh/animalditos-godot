@@ -231,7 +231,7 @@ func _build_levels() -> void:
 	_d_play = UiTheme.button("¡A correr!", 32, Vector2(0, 72))
 	_d_play.pressed.connect(_play)
 	dv.add_child(_d_play)
-	dv.add_child(UiTheme.label("La parada abre cuando juntás todos los cogollos, cerca del final del tema.\nApretá %s en cada beat: pasitos rápidos, combo y FLOW." % UiTheme.key(&"beat"), 16, UiTheme.DIM))
+	dv.add_child(UiTheme.label("La parada abre cuando juntás todos los cogollos, cerca del final del tema.\nSprint con %s: si lo apretás en cada beat, pasitos rápidos sin cansarte, combo y FLOW." % UiTheme.key(&"sprint"), 16, UiTheme.DIM))
 	_levels.visible = false
 	_pick_character(GameState.selected, false)
 

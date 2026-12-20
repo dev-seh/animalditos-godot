@@ -6,10 +6,16 @@ signal power_changed(value: float, max_value: float, smoking: bool)
 signal stamina_changed(value: float, max_value: float, tired: bool)
 signal rhythm_hit(hit: int, error: float)  ## pasito juzgado (Music.Hit, seg respecto del beat)
 
-const DASH_TIME := 0.22         ## pasito en el beat: arranque corto sin gastar aguante
+## Sprint al ritmo: cada vez que APRETÁS sprint se juzga contra el beat.
+## - En el beat: pasito (arranque corto), +combo, devuelve aguante, y el sprint queda "enganchado"
+##   gratis hasta el beat siguiente aunque sueltes la tecla. Bombeando en tempo sprintás sin cansarte.
+## - Fuera de tempo: sprint normal (gasta aguante). Sólo corta el combo si venías con uno.
+## - Mantener apretado = sprint normal de siempre.
+const DASH_TIME := 0.22         ## pasito en el beat: arranque corto
 const DASH_SPEED_MULT := 1.5    ## × sprint_speed
 const DASH_STAMINA := 10.0      ## aguante que devuelve cada pasito en tempo
-const STUMBLE_TIME := 0.35      ## pasito fuera de tempo: trastabillás
+const RHYTHM_GRACE := 1.4       ## beats que dura el sprint gratis después de un pasito (llega al siguiente + ventana)
+const FLOW_SPEED_MULT := 1.08   ## en FLOW sprintás un poco más rápido
 const FLOW_REGEN_MULT := 2.0
 const ON_BEAT_BALL_COST := 0.5  ## la bola en el beat (o en FLOW) cuesta la mitad
 
@@ -46,7 +52,7 @@ var _stream: SmokeStream
 var _weapon_pose: WeaponPose
 var _puff_fx: CPUParticles3D
 var _dash_left: float = 0.0
-var _stumble_left: float = 0.0
+var _rhythm_left: float = 0.0  ## seg de sprint gratis/enganchado que quedan tras un pasito
 var _dash_dir: Vector3 = Vector3.BACK
 var _last_step_beat: int = -1000
 
@@ -126,30 +132,30 @@ func _physics_process(delta: float) -> void:
 	var amount := minf(input.length(), 1.0)
 
 	_update_smoke(delta, dir)
-	var wants_sprint := Input.is_action_pressed(&"sprint") and amount > 0.1 and GameState.playing() and not smoking and _aim_time <= 0.0
-	var st := step_stamina(stamina, tired, wants_sprint, delta, stats, FLOW_REGEN_MULT if GameState.flow else 1.0)
+	_rhythm_left = maxf(_rhythm_left - delta, 0.0)
+	var in_rhythm := _rhythm_left > 0.0
+	var wants_sprint := (Input.is_action_pressed(&"sprint") or in_rhythm) and amount > 0.1 and GameState.playing() and not smoking and _aim_time <= 0.0
+	var st := step_stamina(stamina, tired, wants_sprint, delta, stats, FLOW_REGEN_MULT if GameState.flow else 1.0, 0.0 if in_rhythm else 1.0)
 	stamina = st.stamina
 	tired = st.tired
 	sprinting = st.sprinting
 	stamina_changed.emit(stamina, stats.max_stamina, tired)
 
 	_dash_left = maxf(_dash_left - delta, 0.0)
-	_stumble_left = maxf(_stumble_left - delta, 0.0)
+	var flow_mult := FLOW_SPEED_MULT if GameState.flow else 1.0
 	var target_speed: float
 	if _dash_left > 0.0:
-		target_speed = stats.sprint_speed * DASH_SPEED_MULT
+		target_speed = stats.sprint_speed * DASH_SPEED_MULT * flow_mult
 		if amount > 0.1:
 			_dash_dir = dir.normalized()
 		dir = _dash_dir
 		amount = 1.0
-	elif _stumble_left > 0.0:
-		target_speed = stats.walk_speed * 0.6
 	elif smoking or spraying:
 		target_speed = stats.walk_speed
 	elif tired:
 		target_speed = stats.tired_speed
 	elif sprinting:
-		target_speed = stats.sprint_speed
+		target_speed = stats.sprint_speed * flow_mult
 	elif Input.is_action_pressed(&"walk"):
 		target_speed = stats.walk_speed
 	else:
@@ -213,30 +219,36 @@ func _update_smoke(delta: float, move_dir: Vector3) -> void:
 func ball_cost(on_beat: bool = false) -> float:
 	return stats.ball_cost * (ON_BEAT_BALL_COST if on_beat or GameState.flow else 1.0)
 
-# --- Ritmo: el "pasito" ---------------------------------------------------------------
+# --- Ritmo: el "pasito" va en la tecla de sprint -------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed(&"beat") and not event.is_echo() and GameState.playing():
+	if event.is_action_pressed(&"sprint") and not event.is_echo() and GameState.playing():
 		beat_step(Music.judge(), Music.last_error, Music.nearest_beat())
 
-## Pasito: en el beat = arranque rápido gratis (+combo); fuera de tempo o dos veces en el mismo beat = trastabillás.
+## Apretaste sprint: en el beat = pasito (arranque + combo + sprint gratis hasta el próximo beat).
+## Fuera de tempo o dos veces en el mismo beat = sprint común; si venías con combo, se corta.
 func beat_step(hit: int, error: float, beat_index: int) -> void:
 	if hit != Music.Hit.MISS and beat_index == _last_step_beat:
 		hit = Music.Hit.MISS  # no vale spamear
 	if hit == Music.Hit.MISS:
-		_stumble_left = STUMBLE_TIME
-		_dash_left = 0.0
-		velocity.x *= 0.3  # frenada seca: se siente el pifie
-		velocity.z *= 0.3
-	else:
-		_last_step_beat = beat_index
-		_dash_left = DASH_TIME
-		_dash_dir = visual.global_transform.basis.z.normalized()
-		stamina = minf(stamina + DASH_STAMINA, stats.max_stamina)
-		_puff_fx.restart()
-		_puff_fx.emitting = true
+		_rhythm_left = 0.0
+		if GameState.combo > 0:  # sin combo no hay nada que perder: no molestamos al que sólo sprinta
+			GameState.register_rhythm(hit, beat_index, error)
+			rhythm_hit.emit(hit, error)
+		return
+	_last_step_beat = beat_index
+	_dash_left = DASH_TIME
+	_rhythm_left = Music.period * RHYTHM_GRACE
+	_dash_dir = visual.global_transform.basis.z.normalized()
+	stamina = minf(stamina + DASH_STAMINA, stats.max_stamina)
+	_puff_fx.restart()
+	_puff_fx.emitting = true
 	GameState.register_rhythm(hit, beat_index, error)
 	rhythm_hit.emit(hit, error)
+
+## ¿Está sprintando al ritmo (sprint gratis enganchado)?
+func in_rhythm() -> bool:
+	return _rhythm_left > 0.0
 
 func is_dashing() -> bool:
 	return _dash_left > 0.0
@@ -271,10 +283,11 @@ func _aim_direction(move_dir: Vector3) -> Vector3:
 	return Vector3(best.x, 0, best.z).normalized()
 
 ## Lógica pura del aguante (testeable). Devuelve {stamina, tired, sprinting}.
-static func step_stamina(value: float, is_tired: bool, wants_sprint: bool, delta: float, s: CharacterStats, regen_mult: float = 1.0) -> Dictionary:
+## drain_mult = 0 mientras sprintás al ritmo (no gasta).
+static func step_stamina(value: float, is_tired: bool, wants_sprint: bool, delta: float, s: CharacterStats, regen_mult: float = 1.0, drain_mult: float = 1.0) -> Dictionary:
 	var sprint := wants_sprint and not is_tired and value > 0.0
 	if sprint:
-		value = maxf(value - s.stamina_drain * delta, 0.0)
+		value = maxf(value - s.stamina_drain * drain_mult * delta, 0.0)
 		if value <= 0.0:
 			is_tired = true
 			sprint = false

@@ -160,6 +160,6 @@ static func appear(c: Control, secs: float = 0.2) -> void:
 
 ## Texto de un control según el dispositivo que se está usando.
 static func key(action: StringName) -> String:
-	var pad := {&"beat": "X", &"sprint": "A", &"smoke": "B", &"shoot": "RB", &"spray": "LB", &"pause": "Start", &"retry": "Y", &"move": "Stick"}
-	var kb := {&"beat": "Espacio", &"sprint": "Shift", &"smoke": "Ctrl", &"shoot": "Click izq", &"spray": "Click der", &"pause": "Esc", &"retry": "R", &"move": "WASD"}
+	var pad := {&"sprint": "A", &"smoke": "B", &"shoot": "RB", &"spray": "LB", &"pause": "Start", &"retry": "Y", &"move": "Stick"}
+	var kb := {&"sprint": "Shift", &"smoke": "Ctrl", &"shoot": "Click izq", &"spray": "Click der", &"pause": "Esc", &"retry": "R", &"move": "WASD"}
 	return (pad if GameState.gamepad else kb).get(action, String(action))

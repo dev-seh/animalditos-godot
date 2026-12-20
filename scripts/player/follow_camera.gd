@@ -11,11 +11,13 @@ extends Node3D
 @export var shake_decay: float = 1.4    ## trauma que se pierde por segundo
 @export var max_shake: Vector2 = Vector2(0.55, 0.4)  ## metros de h_offset / v_offset
 @export var beat_kick_fov: float = 1.2  ## grados que "late" la cámara en cada compás
+@export var dash_kick_fov: float = 3.5  ## grados que se abre la cámara en cada pasito (sensación de velocidad)
 
 var trauma: float = 0.0
 var _shake_t: float = 0.0
 var _base_fov: float = 75.0
 var _kick: float = 0.0
+var _dash_kick: float = 0.0
 
 @onready var camera: Camera3D = $Camera3D
 
@@ -31,6 +33,10 @@ func _ready() -> void:
 func add_trauma(amount: float) -> void:
 	trauma = clampf(trauma + amount, 0.0, 1.0)
 
+## Pasito: la cámara se abre un toque y vuelve (ease-out).
+func dash_kick(strength: float = 1.0) -> void:
+	_dash_kick = maxf(_dash_kick, strength)
+
 func _on_bar(_n: int) -> void:
 	if bool(Progress.settings.beat_pulse) and GameState.playing():
 		_kick = 1.0
@@ -38,7 +44,9 @@ func _on_bar(_n: int) -> void:
 func _process(delta: float) -> void:
 	var real_dt := delta / maxf(Engine.time_scale, 0.0001)
 	_kick = maxf(_kick - real_dt * 5.0, 0.0)
-	camera.fov = _base_fov - beat_kick_fov * _kick * _kick
+	_dash_kick = maxf(_dash_kick - real_dt * 3.0, 0.0)
+	var motion := float(Progress.settings.shake)  # "reducir movimiento" también apaga esto
+	camera.fov = _base_fov - beat_kick_fov * _kick * _kick + dash_kick_fov * motion * _dash_kick * _dash_kick
 	if trauma <= 0.0:
 		return
 	trauma = maxf(trauma - shake_decay * real_dt, 0.0)

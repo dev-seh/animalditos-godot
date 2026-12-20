@@ -20,27 +20,27 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT_DIR = ROOT / "assets" / "music"
 DATA = ROOT / "data" / "tracks.json"
 
-# Orden de los niveles (prefijo del nombre del archivo -> título que se ve en el juego).
-# El 1 es corto (tutorial) y el último el más largo. Reordenar acá o en data/tracks.json.
+# Orden de los niveles = orden del disco ERROR 404 (prefijo del nombre del archivo -> título en el juego).
+# Lado A: 1-9, interludio: 10, Lado B: 11-19. Reordenar acá o en data/tracks.json.
 ORDER = [
-    ("PIU AVANTI", "Piú Avanti"),
-    ("Galletita", "Galletita Tropicana"),
-    ("DR PEPA", "Dr. Pepa"),
-    ("ALHAJAS", "Alhajas"),
     ("TEMPORADA DE CAZA", "Temporada de Caza"),
-    ("Inspector Cobani", "Inspector Cobani"),
-    ("Postdata", "Postdata (con Yordu)"),
-    ("MODO ZEN", "Modo Zen-cillo"),
-    ("EL QUE ADIVINA", "El que Adivina"),
-    ("antivirulana", "Antivirulana"),
-    ("154", "154 # 2Jul"),
     ("N.D.S.", "N.D.S."),
-    ("GLORIA", "Gloria"),
-    ("19 - Lowrider", "Lowrider"),
-    ("LA COSA VERDE SECA", "La Cosa Verde Seca"),
-    ("EL VELON", "El Velón"),
+    ("Galletita", "Galletita Tropicana"),
+    ("154", "¿Qué está bien qué está mal?"),
+    ("Postdata", "Postdata (con Yordu)"),
+    ("antivirulana", "Antivirulana"),
+    ("DR PEPA", "Dr. Pepa"),
     ("Alto rancio", "Alto Rancio"),
+    ("GLORIA", "Gloria"),
+    ("PIU AVANTI", "Piú Avanti"),
+    ("MODO ZEN", "Modo Zen-cillo"),
+    ("LA COSA VERDE SECA", "La Cosa Verde Seca"),
+    ("EL QUE ADIVINA", "El que Adivina"),
+    ("ALHAJAS", "Alhajas"),
+    ("EL VELON", "El Velón"),
     ("1MG", "1MG"),
+    ("Inspector Cobani", "Inspector Cobani"),
+    ("19 - Lowrider", "Lowrider"),
     ("EL TIEMPO PASA", "El Tiempo Pasa"),
 ]
 

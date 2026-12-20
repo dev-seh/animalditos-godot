@@ -153,6 +153,8 @@ func _test_stamina() -> void:
 		t += 0.1
 	check(st.tired, "sprintar vacía el aguante y cansa (%.1fs)" % t)
 	check(absf(t - s.max_stamina / s.stamina_drain) < 0.3, "tiempo de sprint ≈ max/drain")
+	var free: Dictionary = Player.step_stamina(50.0, false, true, 1.0, s, 1.0, 0.0)
+	check(free.sprinting and free.stamina == 50.0, "sprint al ritmo (drain 0) no gasta aguante")
 	var r: Dictionary = Player.step_stamina(st.stamina, st.tired, true, 0.1, s)
 	check(not r.sprinting, "cansado no puede sprintar")
 	t = 0.0
@@ -255,12 +257,17 @@ func _test_game_smoke() -> void:
 		await get_tree().physics_frame
 	var dash_v := Vector2(player.velocity.x, player.velocity.z).length()
 	check(dash_v > player.stats.sprint_speed * 1.1, "pasito en el beat = arranque rápido (%.1f m/s)" % dash_v)
-	player.beat_step(Music.Hit.PERFECT, 0.0, 1000)
-	check(gs.combo == 0, "dos pasitos en el mismo beat no valen")
+	check(player.in_rhythm(), "pasito en el beat engancha el sprint gratis")
+	var st0 := player.stamina
 	for i in 12:
 		await get_tree().physics_frame
-	var stumble_v := Vector2(player.velocity.x, player.velocity.z).length()
-	check(stumble_v < player.stats.walk_speed, "fuera de tempo trastabilla (%.1f m/s)" % stumble_v)
+	check(player.sprinting and player.stamina >= st0, "sprint al ritmo: sprinta sin soltar aguante aunque no tengas la tecla (%.1f -> %.1f)" % [st0, player.stamina])
+	player.beat_step(Music.Hit.PERFECT, 0.0, 1000)
+	check(gs.combo == 0 and not player.in_rhythm(), "dos pasitos en el mismo beat no valen: corta combo y sprint gratis")
+	for i in 12:
+		await get_tree().physics_frame
+	var off_v := Vector2(player.velocity.x, player.velocity.z).length()
+	check(off_v > player.stats.walk_speed, "fuera de tempo NO te frena: sólo perdés el combo (%.1f m/s)" % off_v)
 	Input.action_release(&"move_right")
 	for i in 30:
 		await get_tree().physics_frame

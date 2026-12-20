@@ -47,9 +47,9 @@ func _register_inputs() -> void:
 	var keys := {
 		&"move_up": [KEY_W, KEY_UP], &"move_down": [KEY_S, KEY_DOWN],
 		&"move_left": [KEY_A, KEY_LEFT], &"move_right": [KEY_D, KEY_RIGHT],
-		&"sprint": [KEY_SHIFT], &"walk": [KEY_CTRL], &"retry": [KEY_R],
+		&"sprint": [KEY_SHIFT, KEY_SPACE], &"walk": [KEY_CTRL], &"retry": [KEY_R],
 		&"smoke": [KEY_CTRL], &"shoot": [KEY_J], &"spray": [KEY_K],  # smoke = mismo botón que caminar
-		&"beat": [KEY_SPACE], &"pause": [KEY_ESCAPE, KEY_P],
+		&"pause": [KEY_ESCAPE, KEY_P],
 	}
 	var axes := {
 		&"move_up": [JOY_AXIS_LEFT_Y, -1.0], &"move_down": [JOY_AXIS_LEFT_Y, 1.0],
@@ -57,7 +57,7 @@ func _register_inputs() -> void:
 	}
 	var buttons := {&"sprint": JOY_BUTTON_A, &"walk": JOY_BUTTON_B, &"retry": JOY_BUTTON_Y, &"smoke": JOY_BUTTON_B,
 		&"shoot": JOY_BUTTON_RIGHT_SHOULDER, &"spray": JOY_BUTTON_LEFT_SHOULDER,
-		&"beat": JOY_BUTTON_X, &"pause": JOY_BUTTON_START}
+		&"pause": JOY_BUTTON_START}
 	var clicks := {&"shoot": MOUSE_BUTTON_LEFT, &"spray": MOUSE_BUTTON_RIGHT}
 	for action in keys:
 		if InputMap.has_action(action):
