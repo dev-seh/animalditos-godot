@@ -76,7 +76,7 @@ func spawn_one() -> Cogollo:
 	return c
 
 func _on_collected(c: Cogollo) -> void:
-	var hit: int = player.on_pickup() if player else Music.Hit.MISS
+	var hit: int = player.on_pickup(c.magnet_hit) if player else Music.Hit.MISS
 	if requires_delivery:
 		carried += 1
 		carried_changed.emit(carried)

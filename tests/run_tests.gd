@@ -114,6 +114,29 @@ func _test_combo_flow() -> void:
 	gs.register_rhythm(Music.Hit.MISS, 51)
 	check(gs.combo == 0 and gs.best_combo == gs.FLOW_COMBO, "un pifie corta el combo, el mejor queda")
 	gs.reset_run()
+	print("[marchas]")
+	gs.register_rhythm(Music.Hit.GOOD, 1)
+	check(gs.gear == 1, "el primer pasito en el beat ya es marcha 1")
+	gs.register_rhythm(Music.Hit.GOOD, 2)
+	gs.register_rhythm(Music.Hit.GOOD, 3)
+	check(gs.gear == 2, "con 3 seguidos, marcha 2")
+	gs.register_rhythm(Music.Hit.GOOD, 4)
+	gs.register_rhythm(Music.Hit.GOOD, 5)
+	check(gs.gear == 3, "con 5 seguidos, marcha 3")
+	gs.register_rhythm(Music.Hit.MISS, 6)
+	check(gs.gear == 2 and gs.combo == 0, "fuera de tempo baja UNA marcha, no te deja en cero")
+	gs.register_rhythm(Music.Hit.GOOD, 7)
+	gs.register_rhythm(Music.Hit.GOOD, 8)
+	check(gs.gear == 3, "y se recupera con dos pasitos (no arranca de cero)")
+	gs.on_beat(8 + gs.COMBO_IDLE_BEATS + 1)
+	check(gs.gear == 2, "un compás sin pasitos baja una marcha")
+	gs.reset_run()
+	var slow: float = gs.step_heat(2.0, false, 3.0, 1.0, 0)
+	var fast: float = gs.step_heat(2.0, false, 3.0, 1.0, 4)
+	check(is_equal_approx(slow, 2.0) and fast < 2.0 - gs.HEAT_DECAY * 4.0, "en marcha alta el bardo baja antes y más rápido (%.2f vs %.2f)" % [slow, fast])
+	check(Cop.lunge_result(Music.Hit.PERFECT, 0.5, 1.7) == &"dodge", "manotazo con pasito en ese beat: le zafás aunque te tenga encima")
+	check(Cop.lunge_result(Music.Hit.MISS, 1.0, 1.7) == &"caught", "manotazo sin pasito y cerca: te agarra")
+	check(Cop.lunge_result(Music.Hit.MISS, 3.0, 1.7) == &"miss", "manotazo que no llega: zafaste corriendo (fuera de tempo también se puede)")
 
 func _test_progress() -> void:
 	print("[progreso]")
@@ -665,16 +688,17 @@ func _test_game_smoke() -> void:
 	check(player.power <= 0.0 and not player.spraying, "el chorro se corta sin poder")
 	target.set_physics_process(true)
 
-	# esquive: un pasito en el beat pegado a un poli que te persigue lo deja pagando
-	target.set_physics_process(false)
-	target.state = Cop.State.CHASE
-	target.global_position = player.global_position + Vector3(1.8, 0, 0)
+	# esquive: el poli pregunta si hiciste un pasito en el beat de su manotazo
+	player.beat_step(Music.Hit.GOOD, 0.0, 2000)
+	player._dash_left = 0.0   # que el pasito no lo lleve al rastro de humo de recién
+	player._rhythm_left = 0.0
+	player.velocity = Vector3.ZERO
+	player.global_position = before
+	check(player.stepped_on(2000) == Music.Hit.GOOD and player.stepped_on(2001) == Music.Hit.MISS, "el poli sabe si hiciste el pasito en el beat de su manotazo")
 	var dodges := {"n": 0}
 	player.dodged.connect(func(_c): dodges.n += 1, CONNECT_ONE_SHOT)
-	player._try_dodge(Music.Hit.PERFECT)
-	check(dodges.n == 1, "el pasito en el beat al lado de un poli es un ¡ZAFASTE!")
-	target.set_physics_process(true)
-	target.global_position = level.spawn_points[0]
+	player.notify_dodge(target)
+	check(dodges.n == 1, "zafarle avisa (¡ZAFASTE!)")
 
 	# un poli al lado, de frente, lo ve, lo persigue y lo agarra
 	var cop: Cop = get_tree().get_nodes_in_group("cops")[0]

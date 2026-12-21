@@ -45,6 +45,7 @@ func _ready() -> void:
 	Music.set_muffled(false)
 	Music.set_flow(false, 0.0)
 	GameState.flow_changed.connect(_on_flow)  # método propio: se desconecta solo al recargar la escena
+	GameState.gear_changed.connect(_on_gear)
 	spawner.cops_per_heat = config.cops_per_heat
 	spawner.cars_per_heat = config.cars_per_heat
 	hud.retry_pressed.connect(_retry)
@@ -137,6 +138,7 @@ func _on_item(count: int, total: int, _c: Cogollo, _hit: int) -> void:
 	if count == total - 2: story.fire("last_items")
 
 func _on_dodge(_cop: Cop) -> void:
+	GameState.relieve_heat()
 	Music.sfx(&"dodge")
 	feel.hit(Feel.Tier.MEDIUM, Color(0.5, 1.0, 0.6))
 	hud.toast("¡ZAFASTE!", UiTheme.GREEN, 0.9)
@@ -235,6 +237,13 @@ func open_escape_at(xf: Transform3D, home: bool = false) -> EscapePoint:
 	cam.reveal(xf.origin, 0.9)
 	story.fire("open")
 	return escape
+
+## Subir de marcha se siente: tono que sube, kick de cámara; bajar es silencioso (no castiga).
+func _on_gear(g: int, up: bool) -> void:
+	if not up or cam == null:
+		return
+	Music.sfx(&"gear", 0.8 + 0.2 * g, -4.0)
+	cam.dash_kick(0.5 + 0.25 * g)
 
 func _on_flow(on: bool) -> void:
 	if on and story:

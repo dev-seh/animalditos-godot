@@ -122,6 +122,7 @@ func _ready() -> void:
 	GameState.heat_changed.connect(_on_heat)
 	GameState.combo_changed.connect(_on_combo)
 	GameState.flow_changed.connect(_on_flow)
+	GameState.gear_changed.connect(func(_g, up): _show_gear(up))
 	GameState.device_changed.connect(func(_g): _update_hint())
 	_on_heat(0, 0.0)
 	_on_combo(0, -1)
@@ -352,7 +353,8 @@ func _build_hint(layer: Control) -> void:
 
 func _update_hint() -> void:
 	var lines := [
-		"%s  sprint  ·  apretalo AL BEAT: pasito + combo, sin cansarte" % UiTheme.key(&"sprint"),
+		"%s  AL BEAT: pasito, subís de MARCHA y no te cansás" % UiTheme.key(&"sprint"),
+		"anillo rojo = el poli se tira en ese beat: pasito justo y le ZAFÁS",
 		"%s  fumar (carga humo)" % UiTheme.key(&"smoke"),
 		"%s  bola   ·   %s  chorro   ·   %s  pausa" % [UiTheme.key(&"shoot"), UiTheme.key(&"spray"), UiTheme.key(&"pause")],
 	]
@@ -489,26 +491,31 @@ func _on_rhythm_hit(hit: int, error: float) -> void:
 	_hit_tw.tween_property(_hit_label, "modulate:a", 0.0, 0.3)
 
 func _on_combo(combo: int, hit: int) -> void:
-	if combo < 2:
-		if combo == 0 and hit == -1 and _combo.text != "":
-			toast("Se cortó el combo: seguí el beat con %s" % UiTheme.key(&"sprint"), UiTheme.DIM, 1.2)
+	if combo == 0 and hit == -1 and GameState.gear > 0:
+		toast("Seguí el beat con %s o bajás de marcha" % UiTheme.key(&"sprint"), UiTheme.DIM, 1.2)
+	_show_gear(false)
+
+## Marcha (●●○○) y combo: el ritmo se ve en lo que te da, no en un número suelto.
+func _show_gear(pop: bool) -> void:
+	var g := GameState.gear
+	if g <= 0 and GameState.combo < 2:
 		_combo.text = ""
 		return
-	_combo.text = ("FLOW  x%d" if GameState.flow else "x%d  COMBO") % combo
-	_combo.add_theme_color_override("font_color", UiTheme.GREEN if GameState.flow else UiTheme.TEXT)
+	var dots := "●".repeat(g) + "○".repeat(GameState.MAX_GEAR - g)
+	var head := "FLOW" if GameState.flow else "MARCHA %d" % g
+	_combo.text = "%s  %s" % [head, dots] + ("   x%d" % GameState.combo if GameState.combo >= 2 else "")
+	_combo.add_theme_color_override("font_color", UiTheme.GREEN if GameState.flow else (UiTheme.ACCENT if g >= 3 else UiTheme.TEXT))
 	if _combo_tw: _combo_tw.kill()
 	_combo.offset_transform_enabled = true
 	_combo.offset_transform_pivot_ratio = Vector2(0.5, 0.5)
-	_combo.offset_transform_scale = Vector2(1.2, 1.2)
+	_combo.offset_transform_scale = Vector2(1.35, 1.35) if pop else Vector2(1.12, 1.12)
 	_combo_tw = create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_combo_tw.tween_property(_combo, "offset_transform_scale", Vector2.ONE, 0.15)
+	_combo_tw.tween_property(_combo, "offset_transform_scale", Vector2.ONE, 0.18)
 
 func _on_flow(on: bool) -> void:
 	if on:
 		Music.sfx(&"flow")
-		toast("¡EN FLOW!  más rápido, más aguante, bolas a mitad de precio y el tema suena más grande", UiTheme.GREEN)
-	else:
-		_combo.text = ""
+		toast("¡EN FLOW!  marcha a fondo, los perdés enseguida y el tema suena más grande", UiTheme.GREEN)
 
 func _on_escape_progress(v: float) -> void:
 	_escape_bar.visible = v >= 0.0

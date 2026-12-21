@@ -35,12 +35,18 @@ func _draw() -> void:
 		var a := clampf(1.0 - d / (size.x * 0.5), 0.0, 1.0)
 		var col := Color(base, a * 0.9)
 		var h := 14.0 + 10.0 * a
+		# el beat en que un poli se tira llega en rojo y más alto
+		if GameState.threat_beat >= 0 and floori(Music.beat_float()) + k + 1 == GameState.threat_beat:
+			col = Color(UiTheme.RED, maxf(a, 0.6))
+			h *= 1.5
 		for side in [-1.0, 1.0]:
 			var x: float = c.x + side * d
 			draw_rect(Rect2(x - 3, c.y - h * 0.5, 6, h), col)
 	# centro: late con el beat
 	var pulse := exp(-ph * 7.0)
 	var r := 16.0 + 8.0 * pulse
+	if GameState.threat_beat >= 0 and absf(Music.beat_float() - GameState.threat_beat) < 0.6:
+		base = UiTheme.RED
 	var ring := base.lerp(flash_color, _flash)
 	draw_circle(c, r + 4.0, Color(0, 0, 0, 0.5))
 	draw_arc(c, r, 0, TAU, 40, ring, 4.0, true)

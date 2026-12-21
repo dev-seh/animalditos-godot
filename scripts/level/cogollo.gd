@@ -14,6 +14,7 @@ const GREEN := Color(0.45, 1.0, 0.35)
 
 var kind: StringName = &"cogollo"
 var taken: bool = false
+var magnet_hit: int = -1   ## >= 0: lo chupó el imán de un pasito con esa nota (Music.Hit)
 var _bud: Node3D
 var _ring: MeshInstance3D
 var _pop: Tween
@@ -233,6 +234,24 @@ func _dry_out() -> void:
 	tw.tween_property(_bud, "scale", Vector3(1.2, 0.05, 1.2), 0.5)
 	tw.tween_property(_ring, "scale", Vector3(0.01, 1, 0.01), 0.5)
 	tw.chain().tween_callback(queue_free)
+
+## El imán del pasito: cuenta ya (el juego no espera al vuelo) y el brote vuela hacia el jugador.
+func attract(p: Player, hit: int) -> void:
+	if taken or GameState.game_over:
+		return
+	taken = true
+	magnet_hit = hit
+	collected.emit(self)
+	if _pop: _pop.kill()
+	var from := _bud.global_position
+	var fly := func(k: float) -> void:
+		if is_instance_valid(p):
+			_bud.global_position = from.lerp(p.chest_position(), k)
+		_bud.scale = Vector3.ONE * lerpf(1.0, 0.2, k)
+	var tw := create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_method(fly, 0.0, 1.0, 0.18)
+	tw.parallel().tween_property(_ring, "scale", Vector3(0.01, 1, 0.01), 0.18)
+	tw.tween_callback(queue_free)
 
 func _on_body_entered(b: Node3D) -> void:
 	if taken or not (b is Player) or GameState.game_over:

@@ -87,7 +87,7 @@ func setup(config: LevelConfig, level: LevelBuilder, env: Environment) -> void:
 	siren = float(skin.get("siren", 0.0))
 	eye = float(skin.get("eye", 0.0))
 	var pattern: int = PATTERNS.get(String(skin.get("pattern", "grilla")), 0)
-	for id in [&"floor", &"overlay"]:
+	for id in [&"floor"]:
 		mat(id).set_shader_parameter("u_pattern", pattern)
 		mat(id).set_shader_parameter("u_extent", level.half_extent())
 		mat(id).set_shader_parameter("u_round", level.is_round())
@@ -221,6 +221,6 @@ func _push() -> void:
 		else:
 			ws.append(Vector4.ZERO)
 			cs.append(Color.BLACK)
-	for id in [&"floor", &"overlay"]:
+	for id in [&"floor"]:
 		mat(id).set_shader_parameter("u_wave", ws)
 		mat(id).set_shader_parameter("u_wave_col", cs)

@@ -186,7 +186,7 @@ func _build_block(bx: int, bz: int) -> void:
 	var kind := _kind_at(bx, bz)
 	footprints.append({"xf": Transform3D(Basis.IDENTITY, c), "size": Vector2.ONE * block_size, "color": _map_color(kind)})
 	match kind:
-		&"house": _build_house_block(c, map_type() == &"postdata" and (bx + bz) % 2 == 1)
+		&"house": _build_house_block(c)
 		&"plaza": _build_plaza(c)
 		&"lot":
 			var lot := Node3D.new()
@@ -244,7 +244,7 @@ func _border_wall(pos: Vector3, size: Vector3, yaw: float) -> void:
 	wall.add_child(ws)
 	add_child(wall)  # fuera del navmesh a propósito
 
-## Piso digital (opaco) o pasto + grilla de neón por arriba del asfalto, según el mapa.
+## Piso digital (opaco) o pasto debajo del asfalto, según el mapa.
 func _build_floor_visual(he: Vector2) -> void:
 	var m := 120.0   # lo que sigue el piso más allá del mapa
 	var all := Rect2(-he.x - m, -he.y - m, (he.x + m) * 2.0, (he.y + m) * 2.0)
@@ -267,9 +267,6 @@ func _build_floor_visual(he: Vector2) -> void:
 	if real.size == Vector2.ZERO:
 		return
 	_plane(real.size, STREET_Y - 0.35, _flat_mat(Color(0.33, 0.45, 0.25)), _flat_center(real))
-	# la grilla va arriba del asfalto, sólo adentro del mapa
-	var grid := real.intersection(Rect2(-he, he * 2.0))
-	_plane(grid.size, STREET_Y + 0.03, WorldSkin.mat(&"overlay"), _flat_center(grid))
 
 static func _flat_center(r: Rect2) -> Vector3:
 	return Vector3(r.get_center().x, 0, r.get_center().y)
@@ -313,8 +310,7 @@ func _build_streets(max_ix: int, max_iz: int = -1) -> void:
 func _build_home_streets() -> void:
 	_build_streets(0, int(blocks_z * 0.45) + 1)
 
-## wired = media ciudad en wireframe (Postdata): la casa queda adentro de su contorno digital.
-func _build_house_block(c: Vector3, wired: bool = false) -> void:
+func _build_house_block(c: Vector3) -> void:
 	var block := Node3D.new()
 	block.name = "Block"
 	block.position = c
@@ -331,9 +327,7 @@ func _build_house_block(c: Vector3, wired: bool = false) -> void:
 				_add_hide_zone(block, p, 3.0)
 			else:
 				var yaw: float = [0.0, PI * 0.5, PI, PI * 1.5][_rng.randi_range(0, 3)]
-				var house := spawn_prop(block, "House", p, yaw, 0.68, -1.0)
-				if house:
-					_wire_house(block, house, wired)
+				spawn_prop(block, "House", p, yaw, 0.68, -1.0)
 			i += 1
 	# faroles en dos esquinas (de noche, en las cuatro: son el peligro de N.D.S.)
 	var corners := [Vector3(-1, 0, -1), Vector3(1, 0, 1)]
@@ -344,17 +338,6 @@ func _build_house_block(c: Vector3, wired: bool = false) -> void:
 		lp.y = SIDEWALK_Y
 		spawn_prop(block, "Lamppost", lp, 0.0, 0.55, 0.15)
 		_add_beat_lamp(c + lp)
-
-## Contorno de neón alrededor de la casa: se prende solo a medida que sube el viaje.
-func _wire_house(block: Node3D, house: Node3D, strong: bool) -> void:
-	var a: AABB = _get_prop("House").aabb
-	var size := a.size * house.scale.x + Vector3.ONE * 0.25
-	var turned := absf(sin(house.rotation.y)) > 0.5
-	if turned:
-		size = Vector3(size.z, size.y, size.x)
-	WorldSkin.make_box(block, &"wire", size, house.position + Vector3(0, size.y * 0.5, 0))
-	if strong:  # el piso de arriba ya es puro holograma
-		WorldSkin.make_box(block, &"wire", size * Vector3(0.7, 0.8, 0.7), house.position + Vector3(0, size.y * 1.45, 0), 0.4)
 
 func _build_plaza(c: Vector3) -> void:
 	var block := Node3D.new()

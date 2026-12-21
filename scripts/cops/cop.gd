@@ -17,7 +17,7 @@ const SIGHT_MASK := 1 | 16  ## mundo + nubes de humo
 @export var view_distance: float = 17.0
 @export var fov_degrees: float = 100.0
 @export var sense_distance: float = 2.5     ## te "siente" aunque no te vea
-@export var catch_distance: float = 1.15
+@export var catch_distance: float = 1.7     ## alcance del manotazo al terminar (sin música: 0.7 de esto por contacto)
 @export var lose_time: float = 1.8           ## seg sin verte antes de pasar a búsqueda
 @export var search_time: float = 7.0
 @export var radio_radius: float = 30.0       ## distancia a la que escucha el aviso por radio
@@ -39,6 +39,15 @@ const ROAR_BEATS := 2.0
 const BEAT_SPEED_BASE := 0.8
 const BEAT_SPEED_KICK := 1.0
 const BEAT_SHARP := 5.0
+## EL MANOTAZO VA EN EL BEAT. Persiguiéndote, si en un beat te tiene a LUNGE_RANGE, avisa ("!!", anillo
+## rojo a tus pies) y en el beat SIGUIENTE se tira: recorre LUNGE_REACH en lo que dura la ventana "bien"
+## del juez. Al cerrarse la ventana se resuelve: si hiciste un pasito en ese beat, le zafás (trastabilla);
+## si no y quedaste a catch_distance, te agarra. Entre beats, tenerlo encima no te agarra: el beat es el reloj.
+const LUNGE_RANGE := 5.0
+const LUNGE_REACH := 3.0
+const WINDUP_SLOW := 0.7      ## mientras avisa, se agazapa: va un poco más lento
+const MISS_RECOVER_BEATS := 0.5   ## si el manotazo no llega, se queda un toque
+const DODGE_BEATS := {Music.Hit.GOOD: 1.0, Music.Hit.PERFECT: 2.0}
 
 var state: State = State.PATROL
 var last_seen_pos: Vector3
@@ -54,6 +63,10 @@ var _current_anim: StringName = &""
 var _anim_speed: float = 0.0
 var _oneshot_left: float = 0.0  ## mientras dure, _animate no cambia la animación
 var _hold_left: float = 0.0     ## mientras dure, no se mueve (rugido)
+var lunge_beat: int = -1        ## beat en que se tira (-1 = no está por tirarse)
+var _lunging := false
+var _lunge_dir := Vector3.ZERO
+var _checked_beat: int = -1
 ## Jefe (Dr. Pepa, Cobani): boss_hp > 0. Sólo le hace daño el humo tirado en el beat;
 ## el humo común apenas lo frena un ratito.
 var boss_hp: int = 0
@@ -115,9 +128,13 @@ func _physics_process(delta: float) -> void:
 			_face(player.global_position - global_position, delta)
 	else:
 		_move(delta)
-		if state == State.CHASE and player and global_position.distance_to(player.global_position) < catch_distance:
+		if Music.is_playing():
+			_update_lunge()
+		elif state == State.CHASE and player and global_position.distance_to(player.global_position) < catch_distance * 0.7:
 			_play_once(&"catch", 10.0)
 			GameState.catch_player("Te agarró la yuta")
+	if lunge_beat >= 0 and (state != State.CHASE or _hold_left > 0.0 or not GameState.playing()):
+		_cancel_lunge()
 	move_and_slide()
 	_animate(delta)
 	_pulse_cone()
@@ -151,6 +168,85 @@ func update_state(seen: bool, player_pos: Vector3, delta: float) -> void:
 				_search_left -= delta
 				if _search_left <= 0.0:
 					_enter(State.PATROL)
+
+# --- Manotazo en el beat ---------------------------------------------------------
+
+## Ventana del manotazo en beats (lo mismo que la ventana "bien" del juez, con la ayuda si está activa).
+static func lunge_window_beats() -> float:
+	var k := Music.ASSIST_SCALE if bool(Progress.settings.beat_assist) else 1.0
+	return Music.GOOD_WINDOW * k / Music.period
+
+func _update_lunge() -> void:
+	if player == null or not GameState.playing():
+		return
+	var bf := Music.beat_float()
+	var b := floori(bf)
+	if lunge_beat < 0:
+		if state != State.CHASE or _hold_left > 0.0 or b == _checked_beat:
+			return
+		_checked_beat = b
+		if global_position.distance_to(player.global_position) < LUNGE_RANGE * maxf(visual.scale.x, 1.0):
+			_windup(b + 1)
+		return
+	if bf < lunge_beat:
+		return
+	var win := lunge_window_beats()
+	if not _lunging:
+		_lunging = true
+		var to := player.global_position - global_position
+		to.y = 0.0
+		_lunge_dir = to.normalized() if to.length() > 0.05 else forward()
+		_play_once(&"catch", win * Music.period + 0.2)
+	# se tira: LUNGE_REACH en la ventana, y frena si ya te tiene
+	var to_p := player.global_position - global_position
+	to_p.y = 0.0
+	var spd := LUNGE_REACH * maxf(visual.scale.x, 1.0) / maxf(win * Music.period, 0.05)
+	if to_p.length() > 0.7:
+		velocity.x = _lunge_dir.x * spd
+		velocity.z = _lunge_dir.z * spd
+		_face(_lunge_dir, 1.0)
+	else:
+		velocity.x = 0.0
+		velocity.z = 0.0
+	if bf >= lunge_beat + win:
+		_resolve_lunge()
+
+func _windup(beat_index: int) -> void:
+	lunge_beat = beat_index
+	_lunging = false
+	if GameState.mark_threat(beat_index):
+		Music.sfx(&"warn")
+	_update_indicator()
+
+## Fin de la ventana: le zafaste, te agarró, o no llegó.
+func _resolve_lunge() -> void:
+	var beat_index := lunge_beat
+	_cancel_lunge()
+	var hit: int = player.stepped_on(beat_index)
+	match lunge_result(hit, global_position.distance_to(player.global_position), catch_distance):
+		&"dodge":
+			stumble(float(DODGE_BEATS.get(hit, 1.0)) * Music.period)
+			player.notify_dodge(self)
+		&"caught":
+			GameState.catch_player("Te agarró la yuta")
+		_:
+			_hold_left = MISS_RECOVER_BEATS * Music.period
+
+## Lógica pura (testeable): qué pasa al cerrarse la ventana del manotazo.
+static func lunge_result(step_hit: int, distance: float, reach: float) -> StringName:
+	if step_hit != Music.Hit.MISS:
+		return &"dodge"
+	if distance < reach:
+		return &"caught"
+	return &"miss"
+
+func _cancel_lunge() -> void:
+	lunge_beat = -1
+	_lunging = false
+	_update_indicator()
+
+func is_winding_up() -> bool:
+	return lunge_beat >= 0 and not _lunging
 
 ## Lo ahoga el humo: no ve, no se mueve y no puede agarrar. Al recuperarse, busca.
 func stun(seconds: float, on_beat: bool = false) -> void:
@@ -267,6 +363,8 @@ func _move(delta: float) -> void:
 				_pick_patrol_target()
 
 	speed *= beat_speed_mult(Music.beat_phase()) if Music.is_playing() else 1.0
+	if lunge_beat >= 0:
+		speed *= WINDUP_SLOW
 	var hv := Vector3.ZERO
 	if not agent.is_navigation_finished():
 		var next := agent.get_next_path_position()
@@ -421,7 +519,8 @@ func _pulse_cone() -> void:
 	if not cone.visible or not bool(Progress.settings.beat_pulse):
 		return
 	var mat := cone.material_override as StandardMaterial3D
-	mat.albedo_color.a = _cone_alpha * (1.0 + 1.2 * Music.beat_pulse(7.0))
+	var k := 2.5 if lunge_beat >= 0 else 1.2
+	mat.albedo_color.a = _cone_alpha * (1.0 + k * Music.beat_pulse(7.0))
 
 func _update_indicator() -> void:
 	if not is_inside_tree():
@@ -438,7 +537,7 @@ func _update_indicator() -> void:
 			_cone_alpha = 0.12
 		State.CHASE:
 			if boss_hp <= 0:
-				indicator.text = "!"
+				indicator.text = "!!" if lunge_beat >= 0 else "!"
 				indicator.modulate = Color(1.0, 0.2, 0.2)
 			mat.albedo_color = Color(1.0, 0.2, 0.2, 0.18)
 			_cone_alpha = 0.18

@@ -305,6 +305,10 @@ func _build_sfx() -> void:
 	_sfx[&"dodge"] = _sweep(500.0, 1500.0, 0.14, 0.3)
 	_sfx[&"collapse"] = _sweep(900.0, 40.0, 1.6, 0.6)
 	_sfx[&"engine"] = _sweep(120.0, 240.0, 0.3, 0.3)
+	# manotazo: dos golpecitos agudos y secos, el aviso un beat antes de que el poli se tire
+	_sfx[&"warn"] = _tone([[1760.0, 0.045], [0.0, 0.03], [1760.0, 0.06]], 0.32, 30.0)
+	# subís de marcha (se toca con pitch según la marcha)
+	_sfx[&"gear"] = _sweep(300.0, 900.0, 0.12, 0.25)
 	_sfx[&"bus"] = _tone([[392.0, 0.25], [330.0, 0.45]], 0.5, 3.0, 0.05)
 
 ## Secuencia de notas [freq, seg] con envolvente exponencial; noise = mezcla de ruido (golpe).

@@ -14,7 +14,7 @@ Los giros, la escena (day/dusk/night/psico) y los textos ya existen y no se toca
 
 - Velocidades: Seh camina a 2.6, corre a 5.8 y sprinta a 9.2 m/s. Briz: 2.5, 5.5 y 8.2 m/s.
   Aceleración 30 m/s², así que llega a velocidad tope en unos 0.3 s.
-- Pasito: 1.5 × sprint durante 0.22 s, unos 3 m de arranque.
+- Pasito: 1.4 × sprint (+0.06 por marcha) durante 0.22 s, unos 3 m de arranque. El ritmo como núcleo (manotazo en el beat, marchas, imán): ver `docs/ritmo.md`.
 - Polis: persiguen a 6.2 m/s, +0.35 por estrella, y "laten" con el beat (0.8 a 1.8×, con promedio 1).
   Ven hasta 17 m con 100° de campo visual.
 - A los BPM del disco (80 a 103), Seh sprinta **5.4 a 6.9 m por beat** y el poli corre **3.6 a 4.7 m por beat**.

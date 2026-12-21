@@ -7,6 +7,8 @@ signal player_escaped
 signal sighting(position: Vector3)
 signal combo_changed(combo: int, hit: int)  ## hit = Music.Hit
 signal flow_changed(on: bool)
+signal gear_changed(gear: int, up: bool)  ## marcha del sprint al ritmo (0 = sprint común, MAX_GEAR = FLOW)
+signal threat(beat: int)                  ## un poli se va a tirar encima en ese beat (para el anillo y el HUD)
 signal device_changed(gamepad: bool)
 
 const CHARACTERS := {
@@ -17,8 +19,16 @@ const MAX_HEAT := 3
 const HEAT_GAIN := 0.55      ## por segundo mientras te ven
 const HEAT_DECAY := 0.08     ## por segundo sin que te vean
 const DECAY_DELAY := 4.0     ## segundos sin ser visto antes de que baje
-const FLOW_COMBO := 8        ## pasitos seguidos en el beat para entrar en FLOW
-const COMBO_IDLE_BEATS := 4  ## beats sin pasito y se corta el combo
+const FLOW_COMBO := 8        ## pasitos seguidos en el beat para entrar en FLOW (= la última marcha)
+const COMBO_IDLE_BEATS := 4  ## beats sin pasito y se corta el combo (y baja una marcha)
+## MARCHAS: cada pasito en el beat suma a la racha; con estas rachas subís de marcha. La 4 es FLOW.
+## Fuera de tempo NO te frena ni te tira: bajás UNA marcha (premia y no castiga).
+const GEAR_STEPS := [0, 1, 3, 5, FLOW_COMBO]
+const MAX_GEAR := 4
+## Perderlos al ritmo: sin que te vean, el bardo baja antes y más rápido cuanto más alta la marcha.
+const GEAR_DECAY := 1.0      ## × HEAT_DECAY extra por marcha (marcha 4 = 5 veces más rápido)
+const GEAR_DELAY := 0.6      ## seg menos de espera por marcha antes de que empiece a bajar
+const DODGE_HEAT := 0.35     ## zafarle a un manotazo en el beat baja el bardo
 
 var selected: StringName = &"seh"
 var heat_meter: float = 0.0  ## 0..MAX_HEAT; el nivel (estrellas) es ceil(meter)
@@ -31,6 +41,9 @@ var overtime: bool = false   ## se terminó el tema y no llegaste: bardo al máx
 var combo: int = 0
 var best_combo: int = 0
 var flow: bool = false
+var gear: int = 0
+var streak: int = 0          ## pasitos en el beat desde la última bajada de marcha
+var threat_beat: int = -1    ## próximo beat en que algún poli se tira encima (-1 = ninguno)
 var run_time: float = 0.0
 var skip_intro: bool = false ## tests: sin cuenta regresiva
 var invulnerable: bool = false ## tools/bench: los polis no te agarran
@@ -107,6 +120,9 @@ func reset_run() -> void:
 	combo = 0
 	best_combo = 0
 	flow = false
+	gear = 0
+	streak = 0
+	threat_beat = -1
 	run_time = 0.0
 	vision_mult = 1.0
 	song_vision = 1.0
@@ -118,6 +134,7 @@ func reset_run() -> void:
 func register_rhythm(hit: int, beat_index: int, error: float = 0.0) -> void:
 	if hit == 0:
 		combo = 0
+		_shift_down()
 	else:
 		combo += 1
 		best_combo = maxi(best_combo, combo)
@@ -125,15 +142,54 @@ func register_rhythm(hit: int, beat_index: int, error: float = 0.0) -> void:
 		recent_errors.append(error)
 		if recent_errors.size() > 16:
 			recent_errors.remove_at(0)
-	_set_flow(combo >= FLOW_COMBO)
+		streak += 1
+		_set_gear(gear_for(streak))
 	combo_changed.emit(combo, hit)
 
-## Lo llama el juego en cada beat: sin pasitos durante un compás se corta el combo.
+## Lo llama el juego en cada beat: sin pasitos durante un compás se corta el combo y baja una marcha
+## (y otra por cada compás más que pases sin pasitos).
 func on_beat(beat_index: int) -> void:
-	if combo > 0 and beat_index - _last_hit_beat > COMBO_IDLE_BEATS:
+	if (combo > 0 or gear > 0) and beat_index - _last_hit_beat > COMBO_IDLE_BEATS:
+		_last_hit_beat = beat_index
+		var had := combo > 0
 		combo = 0
-		_set_flow(false)
-		combo_changed.emit(0, -1)
+		_shift_down()
+		if had:
+			combo_changed.emit(0, -1)
+
+static func gear_for(p_streak: int) -> int:
+	var g := 0
+	for i in GEAR_STEPS.size():
+		if p_streak >= GEAR_STEPS[i]:
+			g = i
+	return g
+
+func _shift_down() -> void:
+	if gear > 0:
+		_set_gear(gear - 1)
+	streak = GEAR_STEPS[gear]
+
+func _set_gear(g: int) -> void:
+	g = clampi(g, 0, MAX_GEAR)
+	if g != gear:
+		var up := g > gear
+		gear = g
+		gear_changed.emit(gear, up)
+	_set_flow(gear >= MAX_GEAR)
+
+## Un poli avisa que se tira en ese beat (varios en el mismo beat cuentan como un aviso).
+func mark_threat(beat_index: int) -> bool:
+	if beat_index <= threat_beat:
+		return false
+	threat_beat = beat_index
+	threat.emit(beat_index)
+	return true
+
+## Le zafaste a un manotazo: baja un poco el bardo.
+func relieve_heat(amount: float = DODGE_HEAT) -> void:
+	heat_meter = maxf(heat_meter - amount, 0.0)
+	heat_level = level_for(heat_meter)
+	heat_changed.emit(heat_level, heat_meter)
 
 func _set_flow(on: bool) -> void:
 	if on != flow:
@@ -174,18 +230,18 @@ func _physics_process(delta: float) -> void:
 	if overtime:
 		heat_meter = float(MAX_HEAT)
 	else:
-		heat_meter = step_heat(heat_meter, _seen_this_frame, _unseen_time, delta * (heat_gain_scale if _seen_this_frame else 1.0))
+		heat_meter = step_heat(heat_meter, _seen_this_frame, _unseen_time, delta * (heat_gain_scale if _seen_this_frame else 1.0), gear)
 	_unseen_time = 0.0 if _seen_this_frame else _unseen_time + delta
 	heat_level = level_for(heat_meter)
 	if heat_level != old_level or _seen_this_frame:
 		heat_changed.emit(heat_level, heat_meter)
 	_seen_this_frame = false
 
-static func step_heat(meter: float, seen: bool, unseen_time: float, delta: float) -> float:
+static func step_heat(meter: float, seen: bool, unseen_time: float, delta: float, p_gear: int = 0) -> float:
 	if seen:
 		return minf(meter + HEAT_GAIN * delta, float(MAX_HEAT))
-	if unseen_time > DECAY_DELAY:
-		return maxf(meter - HEAT_DECAY * delta, 0.0)
+	if unseen_time > DECAY_DELAY - GEAR_DELAY * p_gear:
+		return maxf(meter - HEAT_DECAY * (1.0 + GEAR_DECAY * p_gear) * delta, 0.0)
 	return meter
 
 static func level_for(meter: float) -> int:

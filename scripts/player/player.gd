@@ -4,7 +4,7 @@ extends CharacterBody3D
 
 signal power_changed(value: float, max_value: float, smoking: bool)
 signal stamina_changed(value: float, max_value: float, tired: bool)
-signal dodged(cop: Cop)   ## pasito en el beat con un poli encima: lo hace pasar de largo
+signal dodged(cop: Cop)   ## le zafaste al manotazo de un poli con un pasito en ese beat
 signal rhythm_hit(hit: int, error: float)  ## pasito juzgado (Music.Hit, seg respecto del beat)
 
 ## Sprint al ritmo: cada vez que APRETÁS sprint se juzga contra el beat.
@@ -12,18 +12,20 @@ signal rhythm_hit(hit: int, error: float)  ## pasito juzgado (Music.Hit, seg res
 ##   gratis hasta el beat siguiente aunque sueltes la tecla. Bombeando en tempo sprintás sin cansarte.
 ## - Fuera de tempo: sprint normal (gasta aguante). Sólo corta el combo si venías con uno.
 ## - Mantener apretado = sprint normal de siempre.
+## - MARCHAS (GameState.gear): la racha de pasitos sube de marcha y cada marcha corre más. La 4 es FLOW.
+## - El pasito es también el ESQUIVE: si un poli se tira en ese beat (anillo rojo), le zafás (ver Cop).
+## - Y el IMÁN: el pasito chupa los cogollos que tenés cerca (más lejos si fue justo).
 const DASH_TIME := 0.22         ## pasito en el beat: arranque corto
-const DASH_SPEED_MULT := 1.5    ## × sprint_speed
+const DASH_SPEED_MULT := 1.4    ## × sprint_speed (+ DASH_GEAR_MULT por marcha)
+const DASH_GEAR_MULT := 0.06
 const DASH_STAMINA := 10.0      ## aguante que devuelve cada pasito en tempo
 const RHYTHM_GRACE := 1.4       ## beats que dura el sprint gratis después de un pasito (llega al siguiente + ventana)
-const FLOW_SPEED_MULT := 1.08   ## en FLOW sprintás un poco más rápido
+const GEAR_SPEED := [1.0, 1.0, 1.05, 1.1, 1.17]   ## × sprint al ritmo, por marcha
 const FLOW_REGEN_MULT := 2.0
+const MAGNET_RADIUS := {Music.Hit.GOOD: 3.5, Music.Hit.PERFECT: 5.5}
 const ON_BEAT_BALL_COST := 0.5  ## la bola en el beat (o en FLOW) cuesta la mitad
 const ON_BEAT_PICKUP_STAMINA := 25.0  ## agarrar un cogollo en el beat devuelve aguante
 
-## Esquive: un pasito en el beat con un poli persiguiéndote a esta distancia lo deja pagando.
-const DODGE_RADIUS := 4.2
-const DODGE_BEATS := {Music.Hit.GOOD: 1.0, Music.Hit.PERFECT: 2.0}
 const DASH_SQUASH := Vector3(0.9, 0.9, 1.22)   ## se estira hacia adelante en el pasito
 
 const GRAVITY := 20.0
@@ -73,6 +75,8 @@ var _dash_left: float = 0.0
 var _rhythm_left: float = 0.0  ## seg de sprint gratis/enganchado que quedan tras un pasito
 var _dash_dir: Vector3 = Vector3.BACK
 var _last_step_beat: int = -1000
+var _last_step_hit: int = 0
+var _threat_ring: MeshInstance3D
 var _squash_tw: Tween
 var _in_smoke: bool = false
 var _in_smoke_tick: int = -1
@@ -91,6 +95,45 @@ func _ready() -> void:
 	visual.add_child(_puff_fx)
 	_stream = SmokeStream.new()
 	add_child(_stream)
+	_build_threat_ring()
+
+## Anillo rojo a tus pies cuando un poli está por tirarse: se cierra justo en el beat del manotazo.
+func _build_threat_ring() -> void:
+	_threat_ring = MeshInstance3D.new()
+	var t := TorusMesh.new()
+	t.inner_radius = 1.05
+	t.outer_radius = 1.3
+	t.rings = 32
+	t.ring_segments = 6
+	_threat_ring.mesh = t
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.no_depth_test = true
+	m.albedo_color = Color(1.0, 0.2, 0.2, 0.0)
+	_threat_ring.material_override = m
+	_threat_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_threat_ring.position.y = 0.1
+	_threat_ring.visible = false
+	add_child(_threat_ring)
+
+func _process(_delta: float) -> void:
+	var tb := GameState.threat_beat
+	if tb < 0 or not Music.is_playing() or not GameState.playing():
+		_threat_ring.visible = false
+		return
+	var to := float(tb) - Music.beat_float()   # beats que faltan para el manotazo
+	if to > 1.6 or to < -0.35:
+		_threat_ring.visible = false
+		return
+	_threat_ring.visible = true
+	var k := clampf(1.0 - to, 0.0, 1.0)          # 0 al avisar, 1 en el beat
+	var s := lerpf(2.4, 0.9, k * k) if to > 0.0 else 0.9 + 0.6 * (-to / 0.35)
+	_threat_ring.scale = Vector3(s, 1.0, s)
+	var mat := _threat_ring.material_override as StandardMaterial3D
+	var dodged_it := _last_step_beat == tb and _last_step_hit != Music.Hit.MISS
+	mat.albedo_color = (Color(0.4, 1.0, 0.5) if dodged_it else Color(1.0, 0.2, 0.2))
+	mat.albedo_color.a = (0.35 + 0.55 * k) if to > 0.0 else 0.9 * (1.0 + to / 0.35)
 
 func _spawn_model() -> void:
 	_model = stats.model_scene.instantiate()
@@ -179,10 +222,10 @@ func _physics_process(delta: float) -> void:
 	stamina_changed.emit(stamina, stats.max_stamina, tired)
 
 	_dash_left = maxf(_dash_left - delta, 0.0)
-	var flow_mult := FLOW_SPEED_MULT if GameState.flow else 1.0
+	var gear_mult: float = GEAR_SPEED[GameState.gear] if in_rhythm else 1.0
 	var target_speed: float
 	if _dash_left > 0.0:
-		target_speed = stats.sprint_speed * DASH_SPEED_MULT * flow_mult
+		target_speed = stats.sprint_speed * (DASH_SPEED_MULT + DASH_GEAR_MULT * GameState.gear) * gear_mult
 		if amount > 0.1:
 			_dash_dir = dir.normalized()
 		dir = _dash_dir
@@ -192,7 +235,7 @@ func _physics_process(delta: float) -> void:
 	elif tired:
 		target_speed = stats.tired_speed
 	elif sprinting:
-		target_speed = stats.sprint_speed * flow_mult
+		target_speed = stats.sprint_speed * gear_mult
 	elif Input.is_action_pressed(&"walk"):
 		target_speed = stats.walk_speed
 	else:
@@ -278,6 +321,7 @@ func beat_step(hit: int, error: float, beat_index: int) -> void:
 			rhythm_hit.emit(hit, error)
 		return
 	_last_step_beat = beat_index
+	_last_step_hit = hit
 	_dash_left = DASH_TIME
 	_rhythm_left = Music.period * RHYTHM_GRACE
 	_dash_dir = visual.global_transform.basis.z.normalized()
@@ -288,9 +332,9 @@ func beat_step(hit: int, error: float, beat_index: int) -> void:
 	_puff_fx.emitting = true
 	if ride == null:
 		squash(DASH_SQUASH, 0.22)
-	_try_dodge(hit)
 	GameState.register_rhythm(hit, beat_index, error)
 	rhythm_hit.emit(hit, error)
+	_magnet(hit)
 
 ## Estira/aplasta el modelo y vuelve con rebote.
 func squash(s: Vector3, secs: float = 0.2) -> void:
@@ -299,12 +343,23 @@ func squash(s: Vector3, secs: float = 0.2) -> void:
 	_squash_tw = create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_squash_tw.tween_property(visual, "scale", Vector3.ONE, secs)
 
-func _try_dodge(hit: int) -> void:
-	for c in get_tree().get_nodes_in_group("cops"):
-		var cop := c as Cop
-		if cop.state == Cop.State.CHASE and cop.global_position.distance_to(global_position) < DODGE_RADIUS:
-			cop.stumble(float(DODGE_BEATS.get(hit, 1.0)) * Music.period)
-			dodged.emit(cop)
+## ¿Hiciste un pasito en ese beat? Devuelve el Music.Hit (MISS si no). Lo pregunta el poli al tirarse.
+func stepped_on(beat_index: int) -> int:
+	return _last_step_hit if _last_step_beat == beat_index else Music.Hit.MISS
+
+## Un poli se tiró y le zafaste.
+func notify_dodge(cop: Cop) -> void:
+	dodged.emit(cop)
+
+## El pasito chupa los cogollos cercanos: vuelan hacia vos y cuentan con la nota de este pasito.
+func _magnet(hit: int) -> void:
+	var r: float = MAGNET_RADIUS.get(hit, 0.0)
+	if r <= 0.0 or ride != null:
+		return
+	for c in get_tree().get_nodes_in_group("cogollos"):
+		var cog := c as Cogollo
+		if not cog.taken and cog.global_position.distance_to(global_position) < r:
+			cog.attract(self, hit)
 
 ## ¿Está sprintando al ritmo (sprint gratis enganchado)?
 func in_rhythm() -> bool:
@@ -314,7 +369,11 @@ func is_dashing() -> bool:
 	return _dash_left > 0.0
 
 ## Agarró un cogollo: si fue en el beat, suma combo y devuelve aguante. Devuelve el Music.Hit.
-func on_pickup() -> int:
+## forced_hit >= 0: lo trajo el imán de un pasito (ya contó en el combo; sólo devuelve aguante).
+func on_pickup(forced_hit: int = -1) -> int:
+	if forced_hit >= 0:
+		stamina = minf(stamina + ON_BEAT_PICKUP_STAMINA, stats.max_stamina)
+		return forced_hit
 	var hit := Music.judge()
 	if hit != Music.Hit.MISS:
 		stamina = minf(stamina + ON_BEAT_PICKUP_STAMINA, stats.max_stamina)
